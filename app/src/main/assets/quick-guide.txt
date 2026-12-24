@@ -1,0 +1,82 @@
+NEOXR — QUICK GUIDE
+
+HOME
+The open-folder icon in the header opens local video folders. The split-screen icon switches the home screen and file browser between single and Side by side. The gear opens Settings.
+
+NETWORK
+Add a site URL or smb://server/share. The folder icon beside Add searches for SMB servers on Wi-Fi / Ethernet. Servers may require a manually entered address or account: smb://user:password@server/share. The pencil changes only the displayed shortcut name.
+
+BROWSER
+The curved arrow goes to the parent folder. X returns to the main menu. The star between the view selector and X toggles the current folder favorite. Stars beside videos toggle favorite videos. Removing a favorite folder requires confirmation; removing a video favorite does not delete the video. Switch tiles/list using the icon near X. The bottom slider adjusts item and preview sizes. Previews are extracted from local or SMB videos when supported by the device; otherwise a video icon is shown.
+
+FAVORITES AND HISTORY
+Favorites folders and Favorites videos are separate sections. Playback history records actual playback, newest first. Minus removes one history item. X beside History clears a chosen time range. Clearing history does not remove files or saved video settings.
+
+PLAYER
+Tap to show/hide controls. They appear for four seconds at the start of playback. Swipe to look around; hold to recenter; double tap to toggle the phone gyro (off by default). Circular 10-second buttons skip backward/forward; holding them skips one minute backward/five minutes forward. Previous/next file buttons beside X follow the current folder list.
+
+Reset restores defaults for this file. Single duplicates Output in the 3D menu. Flat/Wide/180/360 choose projection; 2D/SBS/OU choose the video layout. Z adjusts zoom, W and H scale the image, 3D controls depth/eye swap and output. PIC controls picture calibration and sensitivity. CC controls audio tracks and subtitles.
+
+Remember settings for each file is controlled globally in Settings and can be overridden for a file in its 3D menu. Global Reset settings for all files requires confirmation and leaves favorites/history intact. Color scheme is selected from an expandable dropdown in Settings. Twenty colors are available in both Day (light) and Night (dark) modes. The color and mode are remembered independently.
+
+GLASSES
+Connect USB-C display glasses. The home screen, local/SMB file browser and feed video lists stay on the phone. The player still renders video on the glasses and uses the phone as its playback remote. Leaving the player restores the phone file list; browsing screens do not become a touchpad. Enable the glasses' SBS mode for stereo output. Head tracking works with supported XREAL glasses; turn on Head in the player, allow USB permission if prompted, look forward and hold to recenter. Sensor calibration and the active physical display are device/session choices rather than file settings.
+
+
+BROWSER SORTING AND LOCAL ACTIONS
+The sort button offers Name, Size, Date created and Last viewed, ascending or descending. Folders stay first; unavailable metadata is placed last. Long-press a local object for Rename, Move, Copy, Share, Add/Remove favorites, File information or Delete. Android asks for access to the exact file (select it under Internal storage/SD card) or a containing local storage folder when required. Folder sharing creates a ZIP attachment. Copy/Move require a local destination; existing names are not overwritten. Delete requires confirmation and removes the actual object.
+
+APPEARANCE
+Color scheme is an expandable dropdown. Saturation ranges from 0 to 100%; corner radius from 0 to 50 screen pixels. Larger saved values are capped at 50; small controls are limited to half their smaller dimension. Day/Night and all appearance choices are remembered.
+
+
+SORT DETAILS AND ORDER
+The active sort parameter and direction appear above the browser list. Size, creation date or last-viewed date also appear beneath each object name, depending on the selected sort. The Sort menu has explicit Order options: A to Z / Z to A, Smallest to Largest / Largest to Smallest, Oldest to Newest / Newest to Oldest. Sorting changes apply immediately; tap Done to close the menu.
+
+
+BUFFERING
+The translucent timeline section shows the actually loaded range ahead of playback. NeoXR uses standard ExoPlayer buffering; buffer-depth controls and the buffering toggle have been removed. Older custom buffer preferences are discarded on upgrade. Streams with unknown duration have no fixed buffered timeline.
+
+
+CURRENT VIDEO PATH
+The full file path and name appear below the timeline. Long paths scroll automatically. Hold the line to keep playback controls visible while reading. SMB/HTTP addresses omit credentials and signed query parameters. For document providers that do not expose a filesystem path, the source address and file name are shown instead.
+
+BATTERY
+Battery percentage is shown on the home screen and in the player, even when playback controls hide. Settings > Battery shows phone-wide discharge, observation time and an approximate remaining-time forecast for recent load. Recent playback load is kept separately so it can be reviewed after closing a video. Estimates need at least three minutes of observations; devices without a charge counter may need a two-percentage-point drop. Measurements pause in the background. Charging and unmeasurable trends do not produce a discharge-time forecast.
+
+
+EXPERIMENTAL STEREOSCOPIC IMAGE
+Open 3D and scroll to Experimental stereoscopic image. Existing 3D +/- and eye swap still work as before. Processing is Off by default. Select SBS or OU as the input layout, then choose Full packing for Full SBS/Full OU sources; legacy Half packing is unchanged.
+3D Convergence shifts the zero-parallax plane (+/-2% per eye). 3D Depth independently scales estimated stereo disparities from 50% to 150%; 100% preserves depth. This uses bidirectional local stereo matching, not a constant image offset. It expects horizontally rectified eye images.
+Compare switches instantly between Original and Processed without changing settings. Original bypasses all experimental processing, retaining existing 3D, picture and source-packing settings. Off also stops stereo analysis. Reset experimental settings disables the experiment and restores convergence 0/depth 100%, keeping source packing and legacy controls unchanged. The main Reset resets all file settings.
+Remember settings saves these controls per file under the existing remembering policy. Save for this file explicitly enables file remembering when global remembering is enabled. Comparison is temporary and is not saved.
+Only the disparity field is low resolution (192x108 per eye). Displayed colour samples the original full-resolution decoder texture directly; no reduced-resolution video frame or generated image is displayed. Texture interpolation and disparity errors may still affect detail and naturalness. Low-confidence, inconsistent and border regions retain their original depth, so not every pixel can be rescaled. Convergence may expose black edges. Stereo search covers +/-4% of one eye width.
+This is an experimental local matcher, not dense high-quality depth reconstruction. Repeated patterns, motion, occlusions, unrectified VR material and low-texture areas may produce distortion or unstable depth. It adds GPU load and may reduce frame rate; smoothness has not been measured on the target phone. Unsupported shader/FBO paths bypass processing and show Unavailable. Use Off to restore the normal rendering path.
+
+AUDIO OUTPUT
+Settings > Audio output selects a preferred output for NeoXR video playback:
+Automatic (Android), Phone speaker, Bluetooth, or HDMI / XR glasses. The default is Automatic, preserving normal Android routing. Available Bluetooth and HDMI/USB audio devices are listed by name; choose a specific device if needed. USB audio devices are grouped with HDMI / XR glasses and explicitly labelled USB audio, since some XR glasses expose their speakers this way. This list cannot identify which USB audio devices are physically glasses.
+The selection is global, survives restarts and is independent of per-file settings. The device list updates when audio devices connect/disconnect. If a selected device is unavailable, Android default routing is restored while the selection is retained for reconnect. A specific missing device is not silently replaced with a different device from its category. A generic Bluetooth/HDMI choice selects an available device in that category and keeps it while it remains connected.
+Pair/connect Bluetooth devices and enable their media-audio profile in Android settings first. Only devices exposed by Android as audio outputs are selectable; Bluetooth call-only SCO is not enabled. NeoXR does not change call mode or force low-quality call audio. Selecting an output does not start/resume playback or change volume. Disconnecting headphones may pause playback under the existing noisy-audio protection.
+Routing uses the player's preferred-audio-device API. A requested device is not a guarantee of actual routing: Android/OEM audio policy can override it. The displayed output is a request/availability status, not a measured physical route. This preference affects NeoXR videos, not other apps or calls. Recheck routing and volume on your phone before use.
+
+FAVORITES DURING PLAYBACK
+Tap the video to show playback controls. A star beside the file path under the timeline shows whether the current video is in Favorites videos: outlined means not saved; filled means saved. Tap to add or remove it immediately, without leaving playback. Removing a favorite does not delete the video and needs no confirmation. The state is shared with the home screen and file browser, and is refreshed whenever controls are shown. The star hides with the playback controls.
+Browser and player records with the same video URL are treated as the same favorite even when their internal keys differ. Feed entries keep their stable video identity and original reopen inputs. Different provider URLs for the same underlying file may still be treated as separate items. Files from external document providers remain subject to that provider's access permissions; persistable read access is retained when the provider grants it.
+
+STRONG THEME SATURATION
+Settings > Saturation now spans neutral Grayscale at 0% to Vivid color at 100%. The upper endpoint boosts each palette color's chroma up to three times, limited by the displayable RGB gamut. Unlike the old control, 100% is more vivid than the original muted palette. Neutral colors remain neutral. Relative luminance is preserved before 8-bit rounding to maintain text/background contrast, and alpha is unchanged.
+The Preview and Selected samples update while dragging. Release to apply the selected amount to the whole interface; Settings remains open with its scroll position retained. The value is remembered for all day/night palettes. This changes interface colors, not video, thumbnails or artwork. A full-range theme contrast test covers all 40 day/night variants at every integer percentage.
+
+FILE NAVIGATION BESIDE SEEK CONTROLS
+Playback buttons now appear in this order: Previous file, Rewind 10 seconds, Play/Pause, Forward 10 seconds, Next file. Previous/Next are no longer beside the top Close button. In portrait, the playback group has its own centered row above 3D/CC/quality to avoid overlap. In landscape it remains in the main playback row. File-order boundaries and the original +/-10-second actions are unchanged.
+
+GLOBAL SUBTITLE SETTINGS
+Settings > Subtitles now provides Text size (16–120 sp), Vertical position (-20% to 100%), Bold text, Dark background, text Color (White/Yellow/Cyan/Green) and a switch for subtitle sources already authored as a stereo pair. The new default text size is 40 sp instead of 26. The preview updates while dragging; it is capped at 48 sp to fit the settings page, while playback uses the actual selected size.
+Changes are saved globally and apply when opening videos, including previously watched videos with old automatically saved 26 sp values. Each global edit starts a new subtitle-settings revision. Later adjustments in the player's CC menu are saved for that file under the current revision when file remembering is enabled. Another global edit supersedes earlier file-specific subtitle overrides. CC > Use global subtitle settings discards the current file's subtitle override without changing other file settings. Reset subtitle defaults restores 40 sp, white, regular, 8% above the bottom, transparent background and normal per-eye subtitles. Main file Reset uses the current global subtitle defaults.
+Select or disable the actual subtitle track in CC during playback. These controls do not create subtitles for a video without a subtitle track. Text size, font weight, color and background affect text-based subtitles; bitmap subtitle images (PGS/VobSub) and subtitles burned into the video cannot be resized with these text settings. Vertical position is the fallback bottom padding; authored cue positions can override it. The selected style is applied to phone and glasses subtitle views. Embedded text styling and embedded font sizes are disabled so the chosen text size can take effect.
+Deliberate legacy CC changes (different from the former 26 sp defaults) are retained on upgrade until the first global subtitle edit.
+
+PHONE-ONLY PLAYBACK REMOTE
+When video is rendered on a separate XR display, the phone gyro screen keeps a Back 10 seconds / Play-Pause / Forward 10 seconds row visible beneath the gyro and yaw/pitch readout after the full controls hide. These controls do not reopen the full menu or time out. Opening the full menu hides the compact row while the normal playback controls are available. They are added only to the phone overlay, never to the glasses presentation or video renderer. Gyro/control geometry is shared and adapts to portrait/landscape and display density.
+The phone battery label is plain text at the upper right, without a background or outline. It is separated from the Close button and gesture hints and respects the display's top/right cutout. Portrait gesture hints use two short lines. The compact Play/Pause icon updates even when the main controls are hidden.

@@ -1,0 +1,144 @@
+Initializing EGL
+EGL initialized
+{
+  "shader_compile": true,
+  "external_supported": true,
+  "synthetic_matching": [
+    {
+      "layout": "sbs",
+      "varied_depth": false,
+      "eye": 0,
+      "trusted": 11428,
+      "accuracy": 0.9999,
+      "mean_disparity": 0.019623749891839074,
+      "expected": 0.01953125
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": false,
+      "eye": 1,
+      "trusted": 11426,
+      "accuracy": 1.0,
+      "mean_disparity": -0.019627216315904836,
+      "expected": -0.01953125
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": false,
+      "eye": 0,
+      "identity_max_error": 0,
+      "changed_pixels": 180783,
+      "warp_error_ratio": 0.0381
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": false,
+      "eye": 1,
+      "identity_max_error": 0,
+      "changed_pixels": 180738,
+      "warp_error_ratio": 0.0383
+    },
+    {
+      "layout": "tb",
+      "varied_depth": false,
+      "eye": 0,
+      "trusted": 11428,
+      "accuracy": 0.9999,
+      "mean_disparity": 0.019623749891839074,
+      "expected": 0.01953125
+    },
+    {
+      "layout": "tb",
+      "varied_depth": false,
+      "eye": 1,
+      "trusted": 11426,
+      "accuracy": 1.0,
+      "mean_disparity": -0.01962831648654973,
+      "expected": -0.01953125
+    },
+    {
+      "layout": "tb",
+      "varied_depth": false,
+      "eye": 0,
+      "identity_max_error": 0,
+      "changed_pixels": 180787,
+      "warp_error_ratio": 0.0381
+    },
+    {
+      "layout": "tb",
+      "varied_depth": false,
+      "eye": 1,
+      "identity_max_error": 0,
+      "changed_pixels": 180738,
+      "warp_error_ratio": 0.0383
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": true,
+      "eye": 0,
+      "trusted": 7853,
+      "accuracy": 0.9682,
+      "mean_disparity": 0.01614543818990756,
+      "expected": "6px and 18px"
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": true,
+      "eye": 1,
+      "trusted": 7833,
+      "accuracy": 0.9713,
+      "mean_disparity": -0.016259819444082457,
+      "expected": "6px and 18px"
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": true,
+      "eye": 0,
+      "identity_max_error": 0,
+      "changed_pixels": 81793,
+      "warp_error_ratio": 0.0721
+    },
+    {
+      "layout": "sbs",
+      "varied_depth": true,
+      "eye": 1,
+      "identity_max_error": 0,
+      "changed_pixels": 84838,
+      "warp_error_ratio": 0.0691
+    },
+    {
+      "layout": "tb",
+      "varied_depth": true,
+      "eye": 0,
+      "trusted": 7853,
+      "accuracy": 0.9682,
+      "mean_disparity": 0.016145433881599766,
+      "expected": "6px and 18px"
+    },
+    {
+      "layout": "tb",
+      "varied_depth": true,
+      "eye": 1,
+      "trusted": 7833,
+      "accuracy": 0.9713,
+      "mean_disparity": -0.016259863815157562,
+      "expected": "6px and 18px"
+    },
+    {
+      "layout": "tb",
+      "varied_depth": true,
+      "eye": 0,
+      "identity_max_error": 0,
+      "changed_pixels": 81797,
+      "warp_error_ratio": 0.0721
+    },
+    {
+      "layout": "tb",
+      "varied_depth": true,
+      "eye": 1,
+      "identity_max_error": 0,
+      "changed_pixels": 84837,
+      "warp_error_ratio": 0.0691
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- seek track: quiet groove, the played part carries the brand beam — one of the
+     few sanctioned gradient spots (active row edges and the play badge are the others) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape>
+            <size android:height="4dp" />
+            <corners android:radius="2dp" />
+            <solid android:color="?attr/xrSurfaceStroke" />
+        </shape>
+    </item>
+    <!-- The loaded range sits above the groove and beneath the played range. -->
+    <item android:id="@android:id/secondaryProgress">
+        <clip>
+            <shape>
+                <size android:height="4dp" />
+                <corners android:radius="2dp" />
+                <solid android:color="?attr/xrPrimary" />
+            </shape>
+        </clip>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip>
+            <shape>
+                <size android:height="4dp" />
+                <corners android:radius="2dp" />
+                <gradient
+                    android:angle="0"
+                    android:startColor="?attr/xrBeamStart"
+                    android:endColor="?attr/xrBeamEnd" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>
