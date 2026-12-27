@@ -65,6 +65,28 @@ class UiIcon(context: Context, private val kind: String, var filled: Boolean = f
     }
 }
 
+class SettingsGearDrawable(private val color:Int,private val size:Int):Drawable() {
+    override fun getIntrinsicWidth()=size
+    override fun getIntrinsicHeight()=size
+    override fun setAlpha(alpha:Int){}
+    override fun setColorFilter(filter:ColorFilter?){}
+    @Suppress("DEPRECATION") override fun getOpacity()=PixelFormat.TRANSLUCENT
+    override fun draw(canvas:Canvas) {
+        canvas.save();canvas.translate(bounds.left.toFloat(),bounds.top.toFloat())
+        canvas.scale(bounds.width()/24f,bounds.height()/24f)
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color=this@SettingsGearDrawable.color;style=Paint.Style.STROKE;strokeWidth=1.8f;strokeCap=Paint.Cap.ROUND
+        }
+        canvas.drawCircle(12f,12f,6.6f,paint);canvas.drawCircle(12f,12f,2.4f,paint)
+        for(i in 0..7) {
+            val angle=i*Math.PI/4
+            canvas.drawLine(12+cos(angle).toFloat()*7,12+sin(angle).toFloat()*7,
+                12+cos(angle).toFloat()*10,12+sin(angle).toFloat()*10,paint)
+        }
+        canvas.restore()
+    }
+}
+
 class SeekTenDrawable(private val forward: Boolean, private val color: Int, private val size: Int) : Drawable() {
     override fun getIntrinsicWidth() = size
     override fun getIntrinsicHeight() = size

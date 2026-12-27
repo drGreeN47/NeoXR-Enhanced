@@ -1,4 +1,4 @@
-# NeoXR Custom 1.9.8
+# NeoXR Enhanced 1.10.0
 
 See [CUSTOM-CHANGES.txt](CUSTOM-CHANGES.txt) for the current custom features, build details and validation. The upstream documentation follows.
 
@@ -10,6 +10,16 @@ Plug the glasses into your phone. The video plays **on the glasses** at their na
 resolution, and the phone becomes a remote control with a touchpad. NeoXR plays
 180° and 360° video, side-by-side and over-under 3D, local files, and video from
 sites that serve a [DeoVR JSON API](https://deovr.com/app/doc) feed.
+
+## Custom release 1.10.0
+
+Based on [NeoXR 1.6](https://github.com/NeoXR-app/NeoXR/commit/00e7cf544de3bf4b55104ba91edc2d4dbdd416f5), with favorites, history, file operations, configurable themes, per-file settings, experimental stereo processing and phone-side playback controls. See [CHANGELOG.md](CHANGELOG.md) for the cumulative changes.
+
+New: Settings > Battery offers a low-battery alarm with a 1–100% threshold (default 10%), four signal types, an alarm-tone picker, 5–120 second duration and a five-second test. Monitoring remains active while an external presentation display stays connected. Android notification permission and alarm volume are required; test with your glasses attached. This feature does not disconnect DeX or cut USB power.
+
+Also includes explicit Gyro On/Off, double-tap recentering, a 3D settings gear button and SMB video downloads. Install the versioned custom APK from [Releases](../../releases/latest); it uses a separate package from upstream NeoXR. The complete corresponding source is distributed under GPL-3.0.
+
+The upstream guide below provides background; current custom behavior is described in the in-app Quick guide and changelog.
 
 ## Demo
 
@@ -126,7 +136,7 @@ In the player:
 |---|---|
 | Swipe | Look around |
 | Long press | Center the view |
-| Double tap | Phone gyroscope on or off |
+| Double tap | Recenter the view |
 | Tap (without glasses) | Show or hide the controls |
 
 The player has two button columns. **Screen** sets the shape: Flat, Wide, 180°,
@@ -155,7 +165,7 @@ turns it into camera movement, so the video stays in place while you look around
 Both are now confirmed on real hardware — the Air-series path was written from the
 published protocol alone and verified by an Air 2 Pro owner in 1.5. If the view turns
 faster or slower than you do, adjust the sensitivity under `PIC`.
-On other glasses use the phone's gyroscope instead (double-tap in the player, then
+On other glasses use the phone's gyroscope instead (tap Gyro in the player, then
 turn the phone to turn the view).
 
 To use it:
@@ -210,10 +220,10 @@ profile settings).
 ## Build from source
 
 ```bash
-git clone https://github.com/NeoXR-app/NeoXR.git
+git clone https://github.com/drGreeN47/NeoXR-Enhanced.git
 cd NeoXR
 ./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/NeoXR-1.9.8-custom.apk
+# APK: app/build/outputs/apk/debug/NeoXR-1.10.0-custom.apk
 ```
 
 You need JDK 17 and the Android SDK (compileSdk 35). Release builds are signed with

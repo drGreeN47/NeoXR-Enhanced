@@ -33,7 +33,7 @@ import kotlin.concurrent.thread
 
 /**
  * Controls: drag = look around, single tap = show/hide the control bar (playback
- * toggles only via its ▶/⏸ button), double tap = toggle phone-gyro look,
+ * toggles only via its ▶/⏸ button), double tap = recenter,
  * long press = recenter the view.
  *
  * Output: with the glasses plugged in over USB-C (DisplayPort alt mode they are a
@@ -74,6 +74,8 @@ class PlayerActivity : Activity(), SensorEventListener {
     private var batteryBadge:TextView? = null
     private var phoneTransport:LinearLayout?=null
     private var phonePlay:TextView?=null
+    private var phoneGyro:TextView?=null
+    private var btnGyro:TextView?=null
     private lateinit var sourcePath: TextView
     private val playbackLibrary by lazy { LibraryStore(this) }
     private var playbackFavorite:LibraryItem?=null
@@ -471,6 +473,11 @@ class PlayerActivity : Activity(), SensorEventListener {
         val eyePanel = sbsOverlay.findViewById<View>(R.id.eyePanel)
         buildExperimentalStereoPanel()
         btn3d = sbsOverlay.findViewById(R.id.btn3d)
+        btn3d.setUiBackground(R.drawable.bg_input)
+        val gearSize=(20*resources.displayMetrics.density).toInt()
+        val gear=SettingsGearDrawable(uiColor(R.color.primary),gearSize).apply{setBounds(0,0,gearSize,gearSize)}
+        btn3d.setCompoundDrawables(gear,null,null,null)
+        btn3d.compoundDrawablePadding=(4*resources.displayMetrics.density).toInt()
         applyRemoteDims()
         btn3d.setOnClickListener {
             eyePanel.visibility =
@@ -555,15 +562,17 @@ class PlayerActivity : Activity(), SensorEventListener {
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                gyroEnabled = !gyroEnabled
                 recenter()
+                applyView()
                 saveVideoSettings()
-                sbsOverlay.flash(if (gyroEnabled) "Gyro ON" else "Gyro OFF")
+                sbsOverlay.flash("View centered")
                 return true
             }
 
             override fun onLongPress(e: MotionEvent) {
                 recenter()
+                applyView()
+                saveVideoSettings()
             }
         })
         // look-around gestures: on the GL view itself when it is on the phone, on the
@@ -652,6 +661,12 @@ class PlayerActivity : Activity(), SensorEventListener {
     private fun buildExperimentalStereoPanel() {
         val panel=(sbsOverlay.findViewById<android.widget.ScrollView>(R.id.eyePanel).getChildAt(0) as LinearLayout)
         val d=resources.displayMetrics.density
+        btnGyro=android.widget.Button(this).apply {
+            text="Gyro Off";textSize=14f;isAllCaps=false;setUiBackground(R.drawable.bg_input)
+            setOnClickListener{toggleGyro(true)}
+        }
+        panel.addView(btnGyro,0,LinearLayout.LayoutParams(-1,(48*d).toInt()))
+        refreshGyroButtons()
         fun text(value:String,tagValue:String?=null,action:(()->Unit)?=null):TextView = TextView(this).apply {
             text=value;tag=tagValue;textSize=14f
             setTextColor(uiColor(R.color.on_surface))
@@ -736,6 +751,7 @@ class PlayerActivity : Activity(), SensorEventListener {
     }
 
     private fun refreshSettingsLabels() {
+        refreshGyroButtons()
         mark(btnSingle, renderer.monoOutput)
         sbsOverlay.findViewById<TextView>(R.id.btnMono).text =
             "Output: " + if (renderer.monoOutput) "single view" else "stereo pair"
@@ -1485,6 +1501,8 @@ class PlayerActivity : Activity(), SensorEventListener {
         skip(false)
         phonePlay=button("Pause",toggle).apply{text="❙❙"}
         skip(true)
+        phoneGyro=button("Gyroscope",{toggleGyro(false)}).apply{textSize=12f}
+        refreshGyroButtons()
         phoneTransport=row
         sbsOverlay.addView(row,FrameLayout.LayoutParams(-2,(52*d).toInt(),Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         sbsOverlay.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_->
@@ -1505,6 +1523,21 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     private fun updatePhoneTransportVisibility() {
         phoneTransport?.visibility=if(glassesDisplay!=null && player!=null && resumeDialog==null && controlsBar.visibility!=View.VISIBLE)View.VISIBLE else View.GONE
+    }
+
+    private fun refreshGyroButtons() {
+        for(button in listOfNotNull(btnGyro,phoneGyro)) {
+            button.text=if(gyroEnabled)"Gyro On"else"Gyro Off"
+            button.isSelected=gyroEnabled
+            button.setTextColor(uiColor(if(gyroEnabled)R.color.primary else R.color.on_surface_variant))
+            button.contentDescription=if(gyroEnabled)"Gyroscope on. Tap to turn off"else"Gyroscope off. Tap to turn on"
+        }
+    }
+
+    private fun toggleGyro(revealControls:Boolean) {
+        gyroEnabled=!gyroEnabled
+        recenter();applyView();refreshGyroButtons();saveVideoSettings()
+        if(revealControls)showControls()
     }
 
     private fun applyRemoteDims() {
@@ -1750,6 +1783,7 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     private fun showControls() {
         if (!controlsLayoutReady) return
+        refreshGyroButtons()
         phoneTransport?.visibility=View.GONE
         refreshPlaybackFavorite()
         controlsBar.visibility = View.VISIBLE
@@ -2248,10 +2282,10 @@ class PlayerActivity : Activity(), SensorEventListener {
             // clears the ✕ button above it (top-center, 36dp tall plus its margin)
             mono.textSize = 10 * d
             canvas.drawText(
-                if(portrait)"swipe — look · double tap — gyro"else"swipe — look · double tap — gyro · hold — recenter",
+                if(portrait)"swipe — look · double tap — recenter"else"swipe — look · double tap — recenter · Gyro button — on/off",
                 cx, geometry.hintY, mono
             )
-            geometry.secondHintY?.let{canvas.drawText("hold — recenter",cx,it,mono)}
+            geometry.secondHintY?.let{canvas.drawText("Gyro button — on/off · hold — recenter",cx,it,mono)}
         }
     }
 
@@ -2311,6 +2345,11 @@ class PlayerActivity : Activity(), SensorEventListener {
         sensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         handler.post(progressTick)
         fullscreenOverCutout()
+    }
+
+    override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
+        super.onRequestPermissionsResult(code,permissions,results)
+        if(code==83)BatteryAlerts.sync(this)
     }
 
     override fun onPause() {

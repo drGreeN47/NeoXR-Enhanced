@@ -15,7 +15,7 @@ import java.io.IOException
 import java.util.Properties
 
 /**
- * Network shares (SMB2/3) as a video source: browsing and streaming, no download.
+ * Network shares (SMB2/3): browsing, direct video streaming and explicit file downloads.
  *
  * A share is addressed exactly like a site — `smb://user:password@host/share/path`,
  * or `smb://host/` to list the shares of a server that allows guests. Credentials

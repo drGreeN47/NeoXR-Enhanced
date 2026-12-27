@@ -23,6 +23,14 @@ class MainActivity : AppCompatActivity() {
     private var batteryPageOpen = false
     private var audioOutputPageOpen=false
     private var subtitlesPageOpen=false
+    private var downloadPageOpen=false
+    private var downloadText:TextView?=null
+    private var downloadProgress:ProgressBar?=null
+    private var downloadCancel:TextView?=null
+    private var downloadOpen:TextView?=null
+    private val downloadTick=object:Runnable {
+        override fun run(){if(downloadPageOpen){refreshDownloadUi();batteryHandler.postDelayed(this,300)}}
+    }
     private var audioOutputOptions:LinearLayout?=null
     private var audioOutputSettingButton:TextView?=null
     private val audioOutputMonitor by lazy { AudioOutputMonitor(this) { refreshAudioOutputUi() } }
@@ -106,9 +114,13 @@ class MainActivity : AppCompatActivity() {
         intent.removeExtra("openSettings")
         renderHome()
         if(savedInstanceState?.getBoolean("batteryPageOpen",false)==true)batteryPage()
+        else if(intent.getBooleanExtra("openBatterySettings",false)){intent.removeExtra("openBatterySettings");batteryPage()}
         else if(savedInstanceState?.getBoolean("subtitlesPageOpen",false)==true)subtitlesPage()
         else if(savedInstanceState?.getBoolean("audioOutputPageOpen",false)==true)audioOutputPage()
         else if(reopenSettings)settings()
+        if(savedInstanceState?.getBoolean("downloadPageOpen",false)==true || intent.getBooleanExtra("showDownload",false)) {
+            intent.removeExtra("showDownload");showDownload()
+        }
         else savedInstanceState?.getString("location")?.let { serialized ->
             runCatching { LibraryItem.from(org.json.JSONObject(serialized)) }.getOrNull()?.let { navigate(it) }
         }
@@ -118,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         out.putBoolean("batteryPageOpen",batteryPageOpen)
         out.putBoolean("audioOutputPageOpen",audioOutputPageOpen)
         out.putBoolean("subtitlesPageOpen",subtitlesPageOpen)
+        out.putBoolean("downloadPageOpen",downloadPageOpen)
         out.putBoolean("settingsOpen",settingsOpen)
         out.putInt("settingsScroll",settingsScroll?.scrollY?:restoredSettingsScroll)
         pendingObject?.let{out.putString("pendingObject",it.json().toString())};out.putString("pendingOperation",pendingOperation)
@@ -125,6 +138,7 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onResume() {
         super.onResume()
+        if(downloadPageOpen){batteryHandler.removeCallbacks(downloadTick);batteryHandler.post(downloadTick)}
         audioOutputMonitor.start()
         batteryHandler.removeCallbacks(batteryTick);batteryHandler.post(batteryTick)
         if(::wrap.isInitialized && Glasses.find(this)!=null)wrap.sbs=false
@@ -343,6 +357,7 @@ class MainActivity : AppCompatActivity() {
         browser?.let { root.removeView(it) }
         val panel=column().apply { setPadding(dp(12),dp(12),dp(12),0); setBackgroundColor(uiColor(R.color.backdrop)) }
         browser=panel; panel.tag=location?.key; root.addView(panel,FrameLayout.LayoutParams(-1,-1))
+        if(downloadPageOpen)dialog?.bringToFront()
         val current=location ?:localRoot()
         items=BrowserSorting.sort(items,sortMethod,sortDescending,library.list("history"))
         panel.addView(row().apply {
@@ -427,6 +442,7 @@ class MainActivity : AppCompatActivity() {
             action("Copy"){localAction(item,"copy")}
             action("Share"){localAction(item,"share")}
         } else action("Share link"){shareUri(display(item.url),null)}
+        if(!item.isFolder && Smb.isSmb(item.url))action("Download"){chooseDownload(item)}
         action(if(library.contains(item))"Remove from favorites" else "Add to favorites"){toggleFavorite(item)}
         action("File information"){information(item)}
         if(local)action("Delete"){confirm("Delete ${item.name}? This removes the actual object.",{localAction(item,"delete")})}
@@ -562,6 +578,32 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Activity result compatibility")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==77) {
+            if(resultCode!=RESULT_OK)return
+            @Suppress("DEPRECATION")
+            val tone=if(android.os.Build.VERSION.SDK_INT>=33)data?.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI,android.net.Uri::class.java)
+                else data?.getParcelableExtra<android.net.Uri>(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            tone?.let{uri->runCatching{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}}
+            BatteryAlerts.save(this,BatteryAlerts.config(this).copy(tone=tone?.toString()?:""))
+            if(batteryPageOpen)batteryPage()
+            return
+        }
+        if(requestCode==76) {
+            val item=pendingObject;pendingObject=null;pendingOperation=""
+            val destination=data?.data
+            if(resultCode!=RESULT_OK || destination==null || item==null)return
+            runCatching {
+                runCatching {contentResolver.takePersistableUriPermission(destination,data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))}
+                SmbDownloadService.start(this,item.url,item.name,destination)
+                if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                    runCatching{requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),82)}
+                showDownload()
+            }.onFailure { error->
+                io.execute{runCatching{android.provider.DocumentsContract.deleteDocument(contentResolver,destination)}}
+                modal("Download failed").addView(text(error.message?:"Could not start the download",12f))
+            }
+            return
+        }
         if(requestCode !in 71..74 || resultCode!=RESULT_OK)return
         val uri=data?.data?:return;val item=pendingObject?:return
         runCatching{
@@ -678,6 +720,8 @@ class MainActivity : AppCompatActivity() {
         panel.addView(button("Save") { library.rename(item.key,input.text.toString()); closeDialog(); if(browsing)renderBrowser() else renderHome() })
     }
     private fun closeDialog(){
+        downloadPageOpen=false;downloadText=null;downloadProgress=null;downloadCancel=null;downloadOpen=null
+        batteryHandler.removeCallbacks(downloadTick)
         batteryPageOpen=false;batteryPageText=null
         audioOutputPageOpen=false;audioOutputOptions=null;audioOutputSettingButton=null
         subtitlesPageOpen=false
@@ -825,12 +869,69 @@ class MainActivity : AppCompatActivity() {
         audioOutputSettingButton=button("Audio output: "+AudioOutputs.title(AudioOutputs.choice(this))) { audioOutputPage() }
         panel.addView(audioOutputSettingButton,LinearLayout.LayoutParams(-1,dp(48)))
         panel.addView(button("Subtitles") {subtitlesPage()},LinearLayout.LayoutParams(-1,dp(44)))
+        if(SmbDownloadService.status!=null)panel.addView(button("Downloads"){showDownload()},LinearLayout.LayoutParams(-1,dp(44)))
         panel.addView(button("Battery") {batteryPage()},LinearLayout.LayoutParams(-1,dp(40)))
         panel.addView(button("Quick guide") {
             val guide=modal("Quick guide")
             guide.addView(text(assets.open("quick-guide.txt").bufferedReader().use{it.readText()},12f).apply {maxLines=Int.MAX_VALUE;setLineSpacing(0f,1.25f)})
         })
     }
+    private fun chooseDownload(item:LibraryItem) {
+        if(SmbDownloadService.status?.running==true){showDownload();return}
+        pendingObject=item;pendingOperation="smbDownload"
+        val name=item.name.replace('/','_').replace('\\','_').filter{it>=' '}.ifBlank{"video"}
+        val mime=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.',"").lowercase())?:"application/octet-stream"
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE);type=mime
+            putExtra(Intent.EXTRA_TITLE,name);putExtra(Intent.EXTRA_LOCAL_ONLY,true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        },76)
+    }
+    private fun showDownload() {
+        val panel=modal("Download")
+        downloadPageOpen=true
+        downloadText=text("Starting…",12f).apply{maxLines=Int.MAX_VALUE};panel.addView(downloadText)
+        downloadProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
+        panel.addView(downloadProgress,LinearLayout.LayoutParams(-1,dp(24)))
+        downloadCancel=button("Cancel download") {
+            if(SmbDownloadService.status?.running==true)startService(Intent(this,SmbDownloadService::class.java).setAction(SmbDownloadService.CANCEL))
+        };panel.addView(downloadCancel,LinearLayout.LayoutParams(-1,dp(44)))
+        downloadOpen=button("Open downloaded file") {
+            SmbDownloadService.status?.takeIf{it.state=="complete"}?.let{state->
+                val uri=android.net.Uri.parse(state.destination)
+                startActivity(Intent(this,PlayerActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
+                    .putExtra("displayTitle",state.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }
+        };panel.addView(downloadOpen,LinearLayout.LayoutParams(-1,dp(44)))
+        panel.addView(button("Close"){closeDialog()},LinearLayout.LayoutParams(-1,dp(44)))
+        refreshDownloadUi();batteryHandler.postDelayed(downloadTick,300)
+    }
+    private fun refreshDownloadUi() {
+        val state=SmbDownloadService.status
+        fun amount(value:Long)=String.format(java.util.Locale.ENGLISH,"%.1f MiB",value/1048576.0)
+        downloadText?.text=if(state==null)"No active download"else state.name+"\n"+when(state.state) {
+            "complete"->"Saved to the selected location"
+            "cancelled"->"Download cancelled"+if(state.error.isBlank())""else"\n"+state.error
+            "failed"->"Download failed: "+state.error
+            "cancelling"->"Cancelling…"
+            else->amount(state.copied)+(if(state.total>=0)" / "+amount(state.total)else"")
+        }
+        downloadProgress?.apply {
+            isIndeterminate=state?.running==true && state.total<=0
+            progress=if(state!=null && state.total>0)(state.copied.toDouble()/state.total*100).toInt().coerceIn(0,100)else 0
+        }
+        downloadCancel?.visibility=if(state?.running==true)View.VISIBLE else View.GONE
+        downloadCancel?.isEnabled=state?.state!="cancelling"
+        downloadOpen?.visibility=if(state?.state=="complete")View.VISIBLE else View.GONE
+        if(state?.state=="complete")mediaLoaded=false
+    }
+    override fun onNewIntent(intent:Intent) {
+        super.onNewIntent(intent)
+        if(intent.getBooleanExtra("openBatterySettings",false))batteryPage()
+        if(intent.getBooleanExtra("showDownload",false))showDownload()
+    }
+
     private fun subtitlesPage() {
         val panel=modal("Subtitles")
         subtitlesPageOpen=true
@@ -930,12 +1031,75 @@ class MainActivity : AppCompatActivity() {
     private fun batteryPage() {
         val panel=modal("Battery")
         batteryPageOpen=true
+        batteryAlertSettings(panel)
+        line(panel)
         batteryPageText=text("",13f).apply{maxLines=Int.MAX_VALUE;setLineSpacing(0f,1.3f)}
         panel.addView(batteryPageText)
         line(panel)
         panel.addView(text("Phone-wide usage includes the display, glasses and other apps. Estimates are approximate and reflect recent observed load. At least 3 minutes are needed; some phones need a 2% battery drop. Measurements pause when NeoXR is in the background.",11f,true).apply{maxLines=Int.MAX_VALUE})
         panel.addView(button("Back to settings"){closeDialog();settings()},LinearLayout.LayoutParams(-1,dp(40)))
         refreshBatteryUi()
+    }
+    private fun batteryAlertSettings(panel:LinearLayout) {
+        var current=BatteryAlerts.config(this)
+        panel.addView(text("Low battery alert",15f))
+        panel.addView(Switch(this).apply {
+            text="Enable low battery alert";textSize=12f;isChecked=current.enabled;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            setOnCheckedChangeListener{_,checked->current=current.copy(enabled=checked);BatteryAlerts.save(this@MainActivity,current)}
+        },LinearLayout.LayoutParams(-1,dp(48)))
+        panel.addView(row().apply {
+            addView(button("Test (5 s)") {
+                if(!BatteryAlerts.notificationsAllowed(this@MainActivity))BatteryAlerts.requestNotifications(this@MainActivity)
+                else BatteryAlerts.test(this@MainActivity)
+            },LinearLayout.LayoutParams(0,dp(44),1f))
+            addView(button("Stop alarm"){BatteryAlerts.dismiss(this@MainActivity)},LinearLayout.LayoutParams(0,dp(44),1f))
+        })
+        val threshold=text("Warn at: ${current.threshold}%",12f);panel.addView(threshold)
+        panel.addView(SeekBar(this).apply {
+            max=99;progress=current.threshold-1;contentDescription="Low battery warning threshold"
+            progressTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary));thumbTintList=progressTintList
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(view:SeekBar,value:Int,user:Boolean){if(user){current=current.copy(threshold=value+1);threshold.text="Warn at: ${value+1}%"}}
+                override fun onStartTrackingTouch(view:SeekBar){}
+                override fun onStopTrackingTouch(view:SeekBar){BatteryAlerts.save(this@MainActivity,current)}
+            })
+        },LinearLayout.LayoutParams(-1,dp(44)))
+        fun typeName()=BatteryAlertConfig.modes.first{it.first==current.mode}.second
+        val choices=column().apply{visibility=View.GONE}
+        val selector=button("Alert type: "+typeName()+" ▾"){}
+        selector.setOnClickListener{choices.visibility=if(choices.visibility==View.VISIBLE)View.GONE else View.VISIBLE}
+        panel.addView(selector,LinearLayout.LayoutParams(-1,dp(44)))
+        for((mode,name)in BatteryAlertConfig.modes)choices.addView(button(name){
+            current=current.copy(mode=mode);BatteryAlerts.save(this,current)
+            selector.text="Alert type: $name ▾";choices.visibility=View.GONE
+        },LinearLayout.LayoutParams(-1,dp(40)))
+        panel.addView(choices)
+        val duration=text("Alarm duration: ${current.duration} s",12f);panel.addView(duration)
+        panel.addView(SeekBar(this).apply {
+            max=115;progress=current.duration-5;contentDescription="Battery alarm duration"
+            progressTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary));thumbTintList=progressTintList
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(view:SeekBar,value:Int,user:Boolean){if(user){current=current.copy(duration=value+5);duration.text="Alarm duration: ${value+5} s"}}
+                override fun onStartTrackingTouch(view:SeekBar){}
+                override fun onStopTrackingTouch(view:SeekBar){BatteryAlerts.save(this@MainActivity,current)}
+            })
+        },LinearLayout.LayoutParams(-1,dp(44)))
+        val tone=if(current.tone.isBlank())"System alarm"else runCatching{
+            android.media.RingtoneManager.getRingtone(this,android.net.Uri.parse(current.tone))?.getTitle(this)
+        }.getOrNull()?:"Selected alarm tone"
+        panel.addView(button("Alarm sound: $tone") {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,android.media.RingtoneManager.TYPE_ALARM)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,false)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,android.net.Uri.parse(current.tone.ifBlank{android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM).toString()}))
+            },77)
+        },LinearLayout.LayoutParams(-1,dp(44)))
+        panel.addView(button("Notification permissions"){BatteryAlerts.requestNotifications(this)},LinearLayout.LayoutParams(-1,dp(40)))
+        panel.addView(text("Uses Android alarm volume and requests the phone speaker. Test with your glasses connected; sound routing and Do Not Disturb depend on Android. Monitoring continues after leaving the player while a presentation display stays attached. It does not turn off DeX or cut USB power. If the battery is already below the selected threshold, the alert starts immediately when monitoring is active. Charging suppresses alerts. One alert per discharge interval; Stop alarm acknowledges it.",11f,true).apply{maxLines=Int.MAX_VALUE})
     }
     private fun refreshBatteryUi() {
         val battery=BatteryMonitor.status
@@ -953,6 +1117,13 @@ class MainActivity : AppCompatActivity() {
         val lines=mutableListOf("Charge: "+(level?.let{percent(it)}?:"Unavailable"),"State: "+battery.state,
             "Current load: "+battery.mode,"Observed: ${estimate.observedMs/60000} min (${estimate.samples} samples)",
             "Discharge rate: "+(estimate.percentPerHour?.let{rate(it)}?:estimate.method),"Remaining at current load: "+forecast)
+        lines.add("Battery alerts: "+when {
+            !BatteryAlerts.config(this).enabled->"Off"
+            !BatteryAlerts.notificationsAllowed(this)->"Allow notifications"
+            BatteryAlerts.service!=null->"Monitoring"
+            else->"Waiting for playback or external display"
+        })
+        BatteryAlerts.problem?.let{lines.add(it)}
         if(!battery.charging && level!=null && estimate.percentPerHour!=null)lines.add("In one hour: "+percent((level-estimate.percentPerHour).coerceAtLeast(0.0)))
         battery.temperature?.let{lines.add(String.format(java.util.Locale.ENGLISH,"Temperature: %.1f °C",it))}
         battery.voltage?.let{lines.add(String.format(java.util.Locale.ENGLISH,"Voltage: %.2f V",it))}
@@ -964,7 +1135,7 @@ class MainActivity : AppCompatActivity() {
         }
         batteryPageText?.text=lines.joinToString("\n")
     }
-    override fun onPause(){audioOutputMonitor.stop();batteryHandler.removeCallbacks(batteryTick);super.onPause()}
+    override fun onPause(){audioOutputMonitor.stop();batteryHandler.removeCallbacks(downloadTick);batteryHandler.removeCallbacks(batteryTick);super.onPause()}
 
     private fun historyOptions() {
         val panel=modal("Clear history")
@@ -1010,6 +1181,7 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
+        if(code==83){BatteryAlerts.sync(this);if(batteryPageOpen)batteryPage();return}
         if(code!=8)return
         val pending=pendingLocation;pendingLocation=null
         if(results.firstOrNull()==PackageManager.PERMISSION_GRANTED)navigate(pending?:localRoot())
@@ -1018,5 +1190,5 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION") override fun onBackPressed() {
         when {batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen ->{closeDialog();settings()};dialog!=null ->closeDialog();browsing ->if(location?.url.isNullOrEmpty())home()else goBack();else->super.onBackPressed()}
     }
-    override fun onDestroy(){batteryHandler.removeCallbacks(batteryTick);generation++;playbackRequest++;lan?.stop();io.shutdownNow();super.onDestroy()}
+    override fun onDestroy(){batteryHandler.removeCallbacks(downloadTick);batteryHandler.removeCallbacks(batteryTick);generation++;playbackRequest++;lan?.stop();io.shutdownNow();super.onDestroy()}
 }

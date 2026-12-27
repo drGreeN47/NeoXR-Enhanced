@@ -1,3 +1,80 @@
+NeoXR 1.10.0-custom · versionCode 32
+
+LOW BATTERY ALARM
+Settings > Battery adds a configurable warning: enabled by default, threshold 10%,
+Alarm + vibration, system alarm tone, 60 seconds. Threshold: 1–100%.
+Types: Notification only, Vibration, Alarm sound, Alarm + vibration.
+Choose the alarm tone and duration (5–120 s), use Test (5 s), or Stop alarm.
+An active monitoring notification remains while the player is open or an external
+presentation display stays connected, including after leaving the player.
+Charging suppresses the warning. During one monitoring session it triggers once,
+then rearms after charging or recovery more than 3 percentage points above threshold.
+A new monitoring session can warn again if the battery is already below the threshold.
+Notification permission is required. Alarm audio uses Android alarm volume, requests
+temporary audio focus and prefers the phone speaker; Android may override routing.
+Do Not Disturb, zero alarm volume, background restrictions, force stop, and permission
+changes may prevent an audible warning. Test with the glasses connected.
+The service does not disable DeX or cut power to glasses. Reopen NeoXR after a reboot
+or force stop to enable monitoring again. Monitoring is battery-event driven, without
+continuous polling; a short wake lock is held only during a sound/vibration signal.
+
+VALIDATION
+assembleDebug + testDebugUnitTest: 105 tests, 0 failures.
+Tests cover threshold crossing, charging, repeat suppression, recovery, disabled and
+invalid readings, settings persistence/clamps, and independent sound/vibration modes.
+APK uses the existing custom signing key and package com.neoxr.player.custom.
+No physical phone, XR-display, or live SMB test was performed for this release.
+Based on NeoXR 1.6 (00e7cf544de3bf4b55104ba91edc2d4dbdd416f5), GPL-3.0.
+Complete source accompanies the APK.
+
+NeoXR 1.9.9-custom · versionCode 31
+
+GYRO И КНОПКА 3D
+Добавлена кнопка Gyro On/Off под перекрестьем на телефоне и в начале меню 3D.
+Состояние отображается текстом и цветом и сохраняется для каждого файла по прежним
+правилам запоминания. Включение/выключение задаёт новое центрирование сразу.
+Двойное касание теперь только центрирует изображение, не переключая Gyro.
+Длительное нажатие также центрирует картинку. Подсказки жестов обновлены.
+Вместо голой надписи 3D используется кнопка с шестерёнкой и подписью 3D.
+Быстрые кнопки телефонного режима остаются только на телефоне, без вывода в очки.
+
+SMB → DOWNLOAD
+В контекстное меню файла SMB добавлен Download. Длительное нажатие → Download →
+выбор места и имени через системное Save As. Копирование читает SMB без изменения
+источника и пишет непосредственно в новый локальный документ блоками до 256 KiB.
+Не загружает весь фильм в память. Поддерживаются файлы больше 2 GiB.
+Работает одно скачивание одновременно. Есть прогресс, Cancel и Open downloaded file.
+После начала скачивания в настройках доступен пункт Downloads, открывающий прогресс.
+Фоновая служба dataSync продолжает копирование при сворачивании приложения.
+Добавлены стандартные разрешения foreground service/dataSync и уведомлений.
+На Android 13+ приложение запрашивает разрешение показывать уведомления при первом
+скачивании; запрет уведомлений не запрещает само копирование.
+Уведомление показывает ход и отмену; по нажатию открывается прогресс в приложении.
+Скачивание не связано с предзагрузкой плеера и не возвращает настройку буфера.
+
+ОГРАНИЧЕНИЯ СКАЧИВАНИЯ
+Скачиваются файлы из существующего списка видео SMB, без рекурсивных папок.
+При отмене/ошибке приложение пытается удалить созданный неполный документ.
+Если провайдер не позволяет удалить его, об этом показывается сообщение.
+При завершении процесса приложение пытается убрать неполный документ при следующем
+запуске. Автоматического докачивания после обрыва нет. Отмена может ожидать завершения
+или тайм-аута текущего чтения SMB. Папка назначения должна быть доступна на запись,
+а свободного места должно хватать на весь файл. Оригинальные файлы SMB не удаляются.
+
+ПРОВЕРКИ
+assembleDebug + testDebugUnitTest: 97 tests, 0 failures.
+Добавлены проверки полной побайтовой копии, ограниченных блоков, неполного источника,
+отмены, ошибки записи, неизвестной/нулевой длины и счётчиков для больших VR-файлов.
+Подпись APK совместима с предыдущим custom-релизом.
+На физическом телефоне, XR-очках и реальном SMB-сервере эта версия не проверялась.
+
+GPL-3.0. Основано на NeoXR-app/NeoXR v1.6,
+commit 00e7cf544de3bf4b55104ba91edc2d4dbdd416f5.
+LICENSE и полные соответствующие исходники включены.
+Рабочая версия 1.9.7 и остальные предыдущие релизы сохранены без изменений.
+
+PREVIOUS VERSION — 1.9.8
+
 NeoXR 1.9.8-custom · versionCode 30
 
 ЗАРЯД БАТАРЕИ В ПЛЕЕРЕ

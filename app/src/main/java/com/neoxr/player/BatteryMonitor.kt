@@ -59,18 +59,27 @@ object BatteryMonitor {
 
 class NeoXrApplication:Application(),Application.ActivityLifecycleCallbacks {
     private var started=0
+    private var resumed:Activity?=null
     override fun onCreate(){
         super.onCreate()
         val prefs=getSharedPreferences("neoxr",0)
         val retired=listOf("bufferSeconds","bufferingEnabled","lastBufferSeconds")
         if(retired.any{prefs.contains(it)})prefs.edit().apply{retired.forEach{remove(it)}}.apply()
+        SmbDownloadService.cleanupInterrupted(this)
         BatteryMonitor.init(this);registerActivityLifecycleCallbacks(this)
     }
     override fun onActivityStarted(activity:Activity){started++;BatteryMonitor.start()}
     override fun onActivityStopped(activity:Activity){started--;if(started<=0)BatteryMonitor.stop()}
-    override fun onActivityResumed(activity:Activity){BatteryMonitor.mode(if(activity is PlayerActivity)"Playback"else"Browsing")}
+    override fun onActivityResumed(activity:Activity){
+        resumed=activity;BatteryAlerts.playerVisible=activity is PlayerActivity
+        BatteryMonitor.mode(if(activity is PlayerActivity)"Playback"else"Browsing")
+        BatteryAlerts.sync(activity)
+    }
     override fun onActivityCreated(activity:Activity,state:Bundle?){}
-    override fun onActivityPaused(activity:Activity){}
+    override fun onActivityPaused(activity:Activity){
+        if(resumed===activity){resumed=null;BatteryAlerts.playerVisible=false}
+        BatteryAlerts.service?.scopeSoon()
+    }
     override fun onActivitySaveInstanceState(activity:Activity,state:Bundle){}
     override fun onActivityDestroyed(activity:Activity){}
 }
