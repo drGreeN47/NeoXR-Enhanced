@@ -1,0 +1,29 @@
+NeoXR 1.10.0-custom · versionCode 32
+
+LOW BATTERY ALARM
+Settings > Battery adds a configurable warning: enabled by default, threshold 10%,
+Alarm + vibration, system alarm tone, 60 seconds. Threshold: 1–100%.
+Types: Notification only, Vibration, Alarm sound, Alarm + vibration.
+Choose the alarm tone and duration (5–120 s), use Test (5 s), or Stop alarm.
+An active monitoring notification remains while the player is open or an external
+presentation display stays connected, including after leaving the player.
+Charging suppresses the warning. During one monitoring session it triggers once,
+then rearms after charging or recovery more than 3 percentage points above threshold.
+A new monitoring session can warn again if the battery is already below the threshold.
+Notification permission is required. Alarm audio uses Android alarm volume, requests
+temporary audio focus and prefers the phone speaker; Android may override routing.
+Do Not Disturb, zero alarm volume, background restrictions, force stop, and permission
+changes may prevent an audible warning. Test with the glasses connected.
+The service does not disable DeX or cut power to glasses. Reopen NeoXR after a reboot
+or force stop to enable monitoring again. Monitoring is battery-event driven, without
+continuous polling; a short wake lock is held only during a sound/vibration signal.
+
+VALIDATION
+assembleDebug + testDebugUnitTest: 105 tests, 0 failures.
+Tests cover threshold crossing, charging, repeat suppression, recovery, disabled and
+invalid readings, settings persistence/clamps, and independent sound/vibration modes.
+APK uses the existing custom signing key and package com.neoxr.player.custom.
+No physical phone, XR-display, or live SMB test was performed for this release.
+Based on NeoXR 1.6 (00e7cf544de3bf4b55104ba91edc2d4dbdd416f5), GPL-3.0.
+Complete source accompanies the APK.
+
