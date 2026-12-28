@@ -69,11 +69,12 @@ class NeoXrApplication:Application(),Application.ActivityLifecycleCallbacks {
         BatteryMonitor.init(this);registerActivityLifecycleCallbacks(this)
     }
     override fun onActivityStarted(activity:Activity){started++;BatteryMonitor.start()}
-    override fun onActivityStopped(activity:Activity){started--;if(started<=0 && BackgroundPlayback.entry==null)BatteryMonitor.stop()}
+    override fun onActivityStopped(activity:Activity){started--;if(started<=0){MiniPlayer.appHidden();if(BackgroundPlayback.entry==null)BatteryMonitor.stop()}}
     override fun onActivityResumed(activity:Activity){
         resumed=activity;BatteryAlerts.playerVisible=activity is PlayerActivity
         BatteryMonitor.mode(if(activity is PlayerActivity || BackgroundPlayback.entry!=null)"Playback"else"Browsing")
         BatteryAlerts.sync(activity)
+        MiniPlayer.resume(activity)
     }
     internal fun backgroundPlaybackStopped(){
         if(started<=0)BatteryMonitor.stop()
@@ -81,6 +82,7 @@ class NeoXrApplication:Application(),Application.ActivityLifecycleCallbacks {
     }
     override fun onActivityCreated(activity:Activity,state:Bundle?){}
     override fun onActivityPaused(activity:Activity){
+        MiniPlayer.pause(activity)
         if(resumed===activity){resumed=null;BatteryAlerts.playerVisible=false}
         BatteryAlerts.service?.scopeSoon()
     }

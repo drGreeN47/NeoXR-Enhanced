@@ -449,6 +449,8 @@ class GlassesOut(
                 letterSpacing = 0.18f
                 setTextColor(activity.uiColor(R.color.on_surface_variant))
             })
+            status.addView(View(activity),LinearLayout.LayoutParams(0,0,1f))
+            status.addView(PageSettings.icon(activity))
             root.addView(status)
 
             // ── button grid: Back, SBS and the caller's extras in uniform cells ──

@@ -24,6 +24,18 @@ import kotlin.math.sin
 class VrRenderer(private val onSurfaceReady: (SurfaceTexture) -> Unit) :
     GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailableListener {
 
+    val previewOutput=PreviewOutput()
+    fun copyViewFrom(other:VrRenderer) {
+        configure(other.screenAngle,other.stereoMode)
+        fullStereo=other.fullStereo;setVideoSize(other.sourceWidth,other.sourceHeight)
+        yawDeg=other.yawDeg;pitchDeg=other.pitchDeg;fovDeg=other.fovDeg
+        widthScale=other.widthScale;heightScale=other.heightScale;swapEyes=other.swapEyes
+        blackLevel=other.blackLevel;brightness=other.brightness;contrast=other.contrast;gamma=other.gamma
+        ambientLevel=other.ambientLevel;ambientInset=other.ambientInset
+        experimentalStereo=other.experimentalStereo;stereoDepth=other.stereoDepth
+        stereoConvergence=other.stereoConvergence;compareOriginal=other.compareOriginal
+        monoOutput=true
+    }
     @Volatile var yawDeg = 0f
     @Volatile var pitchDeg = 0f
 
@@ -289,6 +301,14 @@ class VrRenderer(private val onSurfaceReady: (SurfaceTexture) -> Unit) :
             experimentFailed -> "Unavailable · original image"
             else -> "Off"
         }
+        drawScene(width,height,monoOutput,eyeShiftPx,processing,needDepth,depth,convergence)
+        previewOutput.draw { w,h ->
+            val shift=(eyeShiftPx.toFloat()*w/(if(monoOutput)width else width/2).coerceAtLeast(1)).toInt()
+            drawScene(w,h,true,shift,processing,needDepth,depth,convergence)
+        }
+    }
+
+    private fun drawScene(width:Int,height:Int,monoOutput:Boolean,eyeShiftPx:Int,processing:Boolean,needDepth:Boolean,depth:Float,convergence:Float) {
         val activeProgram=if(processing)experimentProgram else program
         bindLocations(activeProgram)
         GLES20.glViewport(0, 0, width, height)

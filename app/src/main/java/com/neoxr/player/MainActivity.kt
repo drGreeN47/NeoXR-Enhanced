@@ -14,6 +14,7 @@ import org.json.JSONArray
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
+    private val settingsOnly get()=intent.getBooleanExtra("settingsOnly",false)
     private val prefs by lazy { getSharedPreferences("neoxr", MODE_PRIVATE) }
     private val library by lazy { LibraryStore(this) }
     private lateinit var wrap: SbsFrameLayout
@@ -117,7 +118,7 @@ class MainActivity : AppCompatActivity() {
         else if(intent.getBooleanExtra("openBatterySettings",false)){intent.removeExtra("openBatterySettings");batteryPage()}
         else if(savedInstanceState?.getBoolean("subtitlesPageOpen",false)==true)subtitlesPage()
         else if(savedInstanceState?.getBoolean("audioOutputPageOpen",false)==true)audioOutputPage()
-        else if(reopenSettings)settings()
+        else if(reopenSettings || settingsOnly)settings()
         if(savedInstanceState?.getBoolean("downloadPageOpen",false)==true || intent.getBooleanExtra("showDownload",false)) {
             intent.removeExtra("showDownload");showDownload()
         }
@@ -357,7 +358,7 @@ class MainActivity : AppCompatActivity() {
         browser?.let { root.removeView(it) }
         val panel=column().apply { setPadding(dp(12),dp(12),dp(12),0); setBackgroundColor(uiColor(R.color.backdrop)) }
         browser=panel; panel.tag=location?.key; root.addView(panel,FrameLayout.LayoutParams(-1,-1))
-        if(downloadPageOpen)dialog?.bringToFront()
+        dialog?.bringToFront()
         val current=location ?:localRoot()
         items=BrowserSorting.sort(items,sortMethod,sortDescending,library.list("history"))
         panel.addView(row().apply {
@@ -376,6 +377,7 @@ class MainActivity : AppCompatActivity() {
             })
             addView(icon("star","Toggle folder favorite",library.contains(current)) { if(current.url.isNotEmpty()) toggleFavorite(current) }.apply { isEnabled=current.url.isNotEmpty(); alpha=if(isEnabled) 1f else .3f; background=null })
             addView(icon("close","Main menu") { home() })
+            addView(icon("gear","Settings") { settings() })
         })
         panel.addView(text("Sort: "+BrowserSorting.names[sortMethod]+" · "+BrowserSorting.orderName(sortMethod,sortDescending),9f,true).apply{
             setPadding(dp(6),dp(5),dp(6),0)
@@ -750,7 +752,11 @@ class MainActivity : AppCompatActivity() {
         val box=column().apply { setPadding(dp(18),dp(12),dp(18),dp(14)); setUiBackground(R.drawable.bg_input) }
         box.addView(row().apply {
             addView(text(title,16f),LinearLayout.LayoutParams(0,dp(40),1f))
-            addView(icon("close","Close dialog") {if(batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen){closeDialog();settings()}else closeDialog()})
+            addView(icon("close","Close dialog") {
+                if(settingsOnly){if(title=="Settings")finish()else settings()}
+                else if(batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen){closeDialog();settings()}else closeDialog()
+            })
+            if(title!="Settings")addView(icon("gear","Settings"){settings()})
         })
         val scroll=ScrollView(this); scroll.addView(box)
         overlay.addView(scroll,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER).apply { leftMargin=dp(24);rightMargin=dp(24);topMargin=dp(16);bottomMargin=dp(16) })
@@ -760,7 +766,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun confirm(message:String,action:()->Unit) {
         val panel=modal(message)
-        panel.addView(row().apply { addView(button("Cancel"){closeDialog()});addView(button("Confirm"){closeDialog();action()}) })
+        panel.addView(row().apply { addView(button("Cancel"){if(settingsOnly)settings()else closeDialog()});addView(button("Confirm"){closeDialog();action()}) })
     }
     private fun settings() {
         val panel=modal("Settings")
@@ -923,6 +929,17 @@ class MainActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("backgroundPlayback",checked).apply() }
         },LinearLayout.LayoutParams(-1,dp(54)))
         panel.addView(text("Keep playing when NeoXR is minimized or the phone is locked. Control playback from the media notification. Phone-only playback continues as audio. Video in glasses depends on Android keeping the external display active. Closing the file, Stop, or removing NeoXR from recent apps ends playback. Off by default.",11f,true).apply{maxLines=Int.MAX_VALUE})
+        panel.addView(Switch(this).apply {
+            text="Mini player when going back";textSize=12f;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            isChecked=prefs.getBoolean("miniPlayer",false)
+            setOnCheckedChangeListener { _,checked->
+                prefs.edit().putBoolean("miniPlayer",checked).apply()
+                if(!checked && MiniPlayer.minimized)BackgroundPlayback.stop(this@MainActivity)
+            }
+        },LinearLayout.LayoutParams(-1,dp(54)))
+        panel.addView(text("Back from a playing video opens a movable mini window over NeoXR pages. Tap the picture or Expand to return; X closes the video completely. With XR glasses, the full video stays in the glasses and a single-eye preview appears on the phone. Experimental; off by default. Disabling closes an active mini player. Background playback separately controls playback outside NeoXR.",11f,true).apply{maxLines=Int.MAX_VALUE})
         panel.addView(button("Reset settings for all files") {
             confirm("Reset settings for all files?",{getSharedPreferences("video_settings",MODE_PRIVATE).edit().clear().apply();settings()})
         })
@@ -1249,6 +1266,10 @@ class MainActivity : AppCompatActivity() {
         else {home();wrap.flash("Video access is required to browse local folders.")}
     }
     @Suppress("DEPRECATION") override fun onBackPressed() {
+        if(settingsOnly) {
+            if(settingsOpen || dialog==null)finish()else settings()
+            return
+        }
         when {batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen ->{closeDialog();settings()};dialog!=null ->closeDialog();browsing ->if(location?.url.isNullOrEmpty())home()else goBack();else->super.onBackPressed()}
     }
     override fun onDestroy(){batteryHandler.removeCallbacks(downloadTick);batteryHandler.removeCallbacks(batteryTick);generation++;playbackRequest++;lan?.stop();io.shutdownNow();super.onDestroy()}

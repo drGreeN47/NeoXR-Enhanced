@@ -18,7 +18,7 @@ object BackgroundPlayback {
     var entry:Entry?=null
         private set
     internal var service:PlaybackService?=null
-    fun enabled(context:Context)=context.getSharedPreferences("neoxr",0).getBoolean("backgroundPlayback",false)
+    fun enabled(context:Context)=context.getSharedPreferences("neoxr",0).getBoolean("backgroundPlayback",false) || MiniPlayer.retaining
     fun owns(player:ExoPlayer?)=player!=null && entry?.player===player
     fun adopt(activity:PlayerActivity,identity:String):ExoPlayer? {
         val current=entry?.takeIf{it.identity==identity && enabled(activity)}?:return null
@@ -54,9 +54,16 @@ object BackgroundPlayback {
         if(p.playbackState==Player.STATE_ENDED)store.save(current.identity,0,p.duration.coerceAtLeast(0),true)
         else if(p.isCurrentMediaItemSeekable)store.save(current.identity,p.currentPosition.coerceAtLeast(0),p.duration.coerceAtLeast(0))
     }
+    fun returnToUi(activity:PlayerActivity) {
+        val current=entry?.takeIf{it.owner.get()===activity}?:return
+        entry=null;service?.unbindPlayer()
+        current.player.setWakeMode(C.WAKE_MODE_NONE)
+        activity.stopService(Intent(activity,PlaybackService::class.java))
+    }
     fun stop(context:Context,stopService:Boolean=true) {
         val current=entry?:return
         entry=null
+        MiniPlayer.stopped()
         service?.unbindPlayer()
         checkpoint(context,current)
         current.owner.get()?.detachBackgroundPlayer(current.player)
@@ -96,7 +103,7 @@ class PlaybackService:Service() {
         session=MediaSession(this,"NeoXR playback").apply {
             setCallback(object:MediaSession.Callback() {
                 override fun onPlay(){play()}
-                override fun onPause(){bound?.pause()}
+                override fun onPause(){MiniPlayer.userPaused();bound?.pause()}
                 override fun onStop(){BackgroundPlayback.stop(this@PlaybackService)}
                 override fun onSeekTo(position:Long){seek(position)}
                 override fun onRewind(){bound?.let{seek(it.currentPosition-10000)}}
@@ -121,7 +128,7 @@ class PlaybackService:Service() {
             catch(error:RuntimeException){bound?.pause();BackgroundPlayback.stop(this);stopSelf();return START_NOT_STICKY}
         }
         when(intent?.action) {
-            TOGGLE->bound?.let{if(it.playWhenReady)it.pause()else play()}
+            TOGGLE->bound?.let{if(it.playWhenReady){MiniPlayer.userPaused();it.pause()}else play()}
             STOP->BackgroundPlayback.stop(this)
             BACK->bound?.let{seek(it.currentPosition-10000)}
             FORWARD->bound?.let{seek(it.currentPosition+10000)}

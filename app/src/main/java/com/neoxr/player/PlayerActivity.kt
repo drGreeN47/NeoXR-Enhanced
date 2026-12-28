@@ -1,6 +1,7 @@
 package com.neoxr.player
 
 import android.app.Activity
+import android.content.Intent
 import android.app.Presentation
 import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
@@ -75,6 +76,12 @@ class PlayerActivity : Activity(), SensorEventListener {
     private lateinit var controlsBar: View
     private var batteryBadge:TextView? = null
     private var phoneRoot:FrameLayout? = null
+    private var settingsGear:View?=null
+    private var minimizeButton:View?=null
+    private var appearanceSignature=0
+    private val globalSettingsListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+        if(::sbsOverlay.isInitialized && (key=="fixed3dEnabled" || key=="fixed3dValue"))applyEyeShift()
+    }
     private var phoneTransport:LinearLayout?=null
     private var phonePlay:TextView?=null
     private var phoneGyro:TextView?=null
@@ -182,6 +189,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         rightPanel.visibility = View.GONE
         fileButtons.visibility = View.GONE
         btnScreen?.visibility = View.GONE
+        settingsGear?.visibility=View.GONE
         findViewById<View>(R.id.eyePanel)?.visibility = View.GONE
         updatePhoneTransportVisibility()
     }
@@ -233,6 +241,8 @@ class PlayerActivity : Activity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         UiTheme.apply(this)
         super.onCreate(savedInstanceState)
+        appearanceSignature=UiTheme.signature(this)
+        getSharedPreferences("neoxr",MODE_PRIVATE).registerOnSharedPreferenceChangeListener(globalSettingsListener)
         applySubtitleSettings(SubtitleDefaults.load(this))
         subtitleRevision=SubtitleDefaults.revision(this)
         fullscreenOverCutout()
@@ -1223,7 +1233,7 @@ class PlayerActivity : Activity(), SensorEventListener {
             uiPlayerListener?.onTracksChanged(p.currentTracks)
             uiPlayerListener?.onCues(p.currentCues)
         }
-        if(activityResumed)syncBackgroundPlayback()
+        if(activityResumed){MiniPlayer.playerResumed(this);syncBackgroundPlayback()}
     }
 
     /** Applies projection + eye layout to the renderer and highlights the side buttons. */
@@ -1432,6 +1442,7 @@ class PlayerActivity : Activity(), SensorEventListener {
             }
         btnPrevious=fileButton("|◀", "Previous file", index > 0,transport,0) { changeFile(queue[index - 1]) }
         fileButton("✕", "Close file", true) { finish() }
+        minimizeButton=fileButton("▣","Minimize video",true){minimizeVideo()}.apply{visibility=if(MiniPlayer.enabled(this@PlayerActivity))View.VISIBLE else View.GONE}
         btnNext=fileButton("▶|", "Next file", index >= 0 && index < queue.lastIndex,transport,transport.indexOfChild(forwardButton)+1) {
             changeFile(queue[index + 1])
         }
@@ -1445,6 +1456,12 @@ class PlayerActivity : Activity(), SensorEventListener {
             sbsOverlay.addView(this)
         }
         updateBatteryBadge()
+        settingsGear=PageSettings.icon(this).apply {
+            layoutParams=FrameLayout.LayoutParams((40*d).toInt(),(40*d).toInt(),Gravity.TOP or Gravity.END).apply{
+                topMargin=(4*d).toInt();marginEnd=(8*d).toInt()
+            }
+            sbsOverlay.addView(this)
+        }
 
         // "Screen" switches which display the video renders on — the auto-pick can
         // land on a second built-in panel on dual-screen devices. Only shown when
@@ -1482,9 +1499,13 @@ class PlayerActivity : Activity(), SensorEventListener {
         val right=if(android.os.Build.VERSION.SDK_INT>=28)sbsOverlay.rootWindowInsets?.displayCutout?.safeInsetRight?:0 else 0
         batteryBadge?.let { badge ->
             (badge.layoutParams as FrameLayout.LayoutParams).apply {
-                gravity=Gravity.TOP or Gravity.END;topMargin=top+(8*d).toInt();marginEnd=right+(12*d).toInt()
+                gravity=Gravity.TOP or Gravity.END;topMargin=top+(8*d).toInt();marginEnd=right+(if(settingsGear!=null)60*d else 12*d).toInt()
             }
             badge.layoutParams=badge.layoutParams
+        }
+        settingsGear?.let{gear->
+            (gear.layoutParams as FrameLayout.LayoutParams).apply{topMargin=top+(4*d).toInt();marginEnd=right+(8*d).toInt()}
+            gear.layoutParams=gear.layoutParams
         }
         if(::fileButtons.isInitialized) {
             val portrait=resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -1834,6 +1855,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         rightPanel.visibility = View.VISIBLE
         fileButtons.visibility = View.VISIBLE
         btnScreen?.visibility = View.VISIBLE
+        settingsGear?.visibility=View.VISIBLE
         handler.removeCallbacks(hideControls)
         handler.postDelayed(hideControls, 4000)
         saveVideoSettings()
@@ -2388,6 +2410,26 @@ class PlayerActivity : Activity(), SensorEventListener {
         old?.release()
     }
 
+    internal fun retainForBrowsing()=syncBackgroundPlayback()
+
+    internal fun openGlobalSettings() {
+        saveVideoSettings();rememberPosition()
+        MiniPlayer.settingsHold=true
+        syncBackgroundPlayback()
+        startActivity(Intent(this,MainActivity::class.java).putExtra("settingsOnly",true).putExtra("openSettings",true))
+    }
+
+    private fun minimizeVideo():Boolean {
+        if(player==null || resumeDialog!=null)return false
+        saveVideoSettings();rememberPosition()
+        return MiniPlayer.begin(this,renderer,glassesDisplay!=null)
+    }
+
+    @Suppress("DEPRECATION") override fun onBackPressed() {
+        if(MiniPlayer.enabled(this) && minimizeVideo())return
+        super.onBackPressed()
+    }
+
     private fun syncBackgroundPlayback():Boolean {
         val p=player?:return false
         if(!BackgroundPlayback.enabled(this) || isFinishing || changingFile)return false
@@ -2406,6 +2448,9 @@ class PlayerActivity : Activity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         activityResumed=true
+        if(appearanceSignature!=UiTheme.signature(this)){saveVideoSettings();recreate();return}
+        if(player!=null)MiniPlayer.playerResumed(this)
+        minimizeButton?.visibility=if(MiniPlayer.enabled(this))View.VISIBLE else View.GONE
         invertVerticalDrag=getSharedPreferences("neoxr",MODE_PRIVATE).getBoolean("invertVerticalDrag",false)
         applyEyeShift()
         updatePhoneTransportVisibility()
@@ -2427,6 +2472,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         sensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         handler.post(progressTick)
         fullscreenOverCutout()
+        if(controlsLayoutReady && player!=null)showControls()
     }
 
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
@@ -2551,6 +2597,7 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         super.onDestroy()
+        getSharedPreferences("neoxr",MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(globalSettingsListener)
         (getSystemService(DISPLAY_SERVICE) as DisplayManager)
             .unregisterDisplayListener(displayListener)
         headTracker?.stop()

@@ -286,6 +286,7 @@ class WebViewActivity : Activity() {
             addView(btnVr)
             addView(btnUa)
             addView(bar("✕") { finish() }) // corner: back to the site list
+            addView(PageSettings.icon(this@WebViewActivity))
         }
         frame.addView(rightBar)
 

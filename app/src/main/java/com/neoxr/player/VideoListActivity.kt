@@ -62,6 +62,7 @@ class VideoListActivity : AppCompatActivity() {
         // the controller strip gets a close button (in-content ✕ works too, via cursor)
         val wrap = SbsFrameLayout.attach(this, R.layout.activity_videos, keepOnPhone = true)
         phoneWrap = wrap
+        (wrap.findViewById<View>(R.id.btnClose).parent as LinearLayout).addView(PageSettings.icon(this))
         val url = intent.getStringExtra("url")!!
 
         wrap.findViewById<TextView>(R.id.siteTitle).text = try {
