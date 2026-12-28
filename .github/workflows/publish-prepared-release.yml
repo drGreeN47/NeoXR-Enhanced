@@ -1,0 +1,21 @@
+name: Publish prepared 1.10.6 release
+on:
+  push:
+    branches: ['release/1.10.6-assets']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the prepared release files
+        working-directory: release-assets/1.10.6
+        run: sha256sum --check NeoXR-1.10.6-custom.sha256
+      - name: Upload assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: node tools/publish-prepared-release.mjs
+
