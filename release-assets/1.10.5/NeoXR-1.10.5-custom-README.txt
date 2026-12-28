@@ -1,0 +1,46 @@
+NeoXR 1.10.5-custom · versionCode 37
+
+SETTINGS ON EVERY APP PAGE
+A gear button now opens the same main settings from the file browser, file dialogs,
+feed/video lists, web browser and video playback. The player gear is at the top
+right; the battery label has its own space beside it.
+Settings opened from another page use a separate settings screen. Closing it returns
+to the original page instead of the home menu. The current video is retained while
+settings are open, including when Background playback is off.
+Global regular 3D overrides update the active player's renderer while adjusting them.
+On return, the full playback controls are shown for four seconds again.
+
+EXPERIMENTAL IN-APP MINI PLAYER
+Settings > Mini player when going back. Off by default.
+Back from a playing video or the new Minimize button returns to the previous NeoXR
+browser/list with a movable video window. It remains over NeoXR pages up to Home.
+Tap the picture/title or Expand to restore the full player at its current position.
+Play/Pause and X are on the mini window. X fully stops and releases the current video.
+Disabling the setting also closes an active mini player. Choosing another video
+replaces the current player rather than running a second stream.
+The mini window moves by dragging the picture and stays inside the page bounds.
+
+On a phone, the same decoder is attached to a small single-eye VR rendering surface.
+With a separate XR display, the full-size picture remains in the glasses; a second
+small single-eye rendering target provides the phone preview on the same GL thread.
+The XR preview is capped at about 15 fps. Primary output size and source resolution
+are unchanged; there is no second decoder and no CPU frame readback.
+A driver that cannot supply the secondary surface shows Preview unavailable while
+video continues in glasses. Additional GPU work can affect performance on some phones.
+Outside NeoXR, playback follows the separate Background playback option. The mini
+window does not draw over other apps and needs no system overlay permission.
+This is experimental and needs testing on a physical phone / XR glasses.
+
+BACK NAVIGATION FIX
+Supersedes 1.10.4. Back from feed lists and the web browser returns to Home while
+the mini player stays active. Back on Home minimizes NeoXR rather than revealing
+the hidden full-screen player. Folder navigation remains inside the file browser.
+
+VALIDATION
+assembleDebug + testDebugUnitTest: 105 tests, 0 failures.
+Android lintDebug: 0 errors (warnings remain).
+Physical-phone, mini-window interaction, EGL-driver and XR testing was not possible.
+Existing tests do not validate device-specific GL and Activity lifecycle behavior.
+APK signed with the existing custom key. Package com.neoxr.player.custom.
+Complete corresponding source is included under GPL-3.0.
+
