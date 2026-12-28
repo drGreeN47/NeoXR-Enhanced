@@ -21,7 +21,7 @@ object BatteryAlerts {
         (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
             .getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).any{it.displayId!=Display.DEFAULT_DISPLAY && it.isValid}
     }.getOrDefault(false)
-    fun needed(context:Context)=playerVisible || external(context)
+    fun needed(context:Context)=playerVisible || external(context) || BackgroundPlayback.entry!=null
     fun notificationsAllowed(context:Context):Boolean {
         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         return manager.areNotificationsEnabled() && manager.getNotificationChannel("battery_alarm")?.importance!=android.app.NotificationManager.IMPORTANCE_NONE

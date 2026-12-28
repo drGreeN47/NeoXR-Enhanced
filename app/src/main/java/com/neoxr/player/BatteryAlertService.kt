@@ -124,7 +124,7 @@ class BatteryAlertService:Service() {
             runCatching {
                 player?.apply {
                     isLooping=true
-                    AudioOutputs.devices(this@BatteryAlertService).firstOrNull{it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}?.let{setPreferredDevice(it)}
+                    if(Build.VERSION.SDK_INT>=28)AudioOutputs.devices(this@BatteryAlertService).firstOrNull{it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}?.let{setPreferredDevice(it)}
                     start()
                 }
             }.onFailure{BatteryAlerts.problem="Alarm sound could not play. Check the selected tone and alarm volume."}

@@ -91,3 +91,48 @@ LOW BATTERY ALERT
 Settings > Battery: choose a warning threshold (1–100%, default 10%), notification only, vibration, alarm sound, or alarm + vibration. Choose an alarm tone and duration (5–120 seconds, default 60); Test plays the selected signal for five seconds. Stop alarm is available here and on the alert notification.
 Allow NeoXR notifications. Monitoring runs during playback and while an external presentation display stays connected, even after leaving the player. Charging suppresses alerts. One alert is issued per monitoring session until charging or recovery more than three percentage points above the threshold. A new session may warn again if already low.
 The alarm uses Android alarm volume and requests the phone speaker, subject to Android routing and Do Not Disturb. Test with your glasses connected. Reopen NeoXR after reboot or force stop. This warning does not turn off DeX or disconnect USB power.
+
+VERTICAL TOUCH INVERSION
+Settings > Invert vertical touch movement reverses up/down swipes for VR look-around on the phone, including the XR crosshair remote. Off by default and saved for all videos. Gyro, horizontal movement and recentering are unchanged.
+
+
+NeoXR 1.10.3-custom · versionCode 35
+
+FIXED 3D VALUE
+Settings > Use fixed 3D value for all 3D videos, with a -30…+30 slider.
+Off by default, value 0. Applies to regular 3D eye-shift for SBS / OU videos,
+including files with saved settings. The player's 3D label has an asterisk while
+fixed; +/- explains that the value is fixed in main Settings.
+Original file-specific values remain stored and return when the override is off.
+Per-file Reset does not disable this global override. Experimental Convergence
+and Depth remain independent. Switching a video to 2D removes the global override.
+
+BATTERY-ONLY PHONE SCREEN
+Settings > Battery-only phone screen. Off by default.
+With a separate XR display, the normal four-second timeout hides the crosshair,
+hints and compact phone controls and leaves a pure black background with a white
+battery icon and charge percentage. Tap to show the full controls again.
+This draws black while keeping the phone display on; it is not Android screen lock.
+Phone-only video is not covered by this mode. Video in glasses is unchanged.
+
+BACKGROUND PLAYBACK
+Settings > Background playback. Off by default.
+An Android media-playback foreground service retains the same ExoPlayer when
+NeoXR is minimized or the phone is locked. A native MediaSession provides Android
+media controls, notification Play/Pause, +/-10 seconds and Stop. Tap the notification
+to return. Audio focus, noisy-device handling and selected audio output remain active.
+Closing the file, Stop, removing NeoXR from recents, or disabling the setting ends
+playback. It does not restart after process death or reboot.
+Phone-only background playback continues as audio, without the VR video surface.
+An external XR surface continues rendering while Android keeps that display usable;
+screen lock, Samsung DeX, cable disconnection and OEM power management can stop the
+external picture. This does not bypass keyguard or force an external display on.
+Player ownership survives Activity recreation and restores the current player rather
+than starting a second copy. Background position checkpoints are saved every 10 s.
+Battery alerts and consumption monitoring remain active during background playback.
+Background playback continues consuming power; use the low-battery warning.
+
+ALSO INCLUDED SINCE THE LAST GITHUB RELEASE (1.10.0)
+Readable file sizes such as 842 MB and 1.5 GB.
+Settings > Invert vertical touch movement for up/down look-around swipes.
+

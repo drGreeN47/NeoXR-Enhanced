@@ -49,6 +49,8 @@ class PlayerActivity : Activity(), SensorEventListener {
     private lateinit var glView: GLSurfaceView
     private lateinit var renderer: VrRenderer
     private var player: ExoPlayer? = null
+    private var uiPlayerListener:Player.Listener?=null
+    private var activityResumed=false
     private var preferredAudioOutputId:Int?=null
     private var lastAudioOutputMessage:String?=null
     private val audioOutputMonitor by lazy { AudioOutputMonitor(this) { applyAudioOutput() } }
@@ -72,6 +74,7 @@ class PlayerActivity : Activity(), SensorEventListener {
     private lateinit var sbsOverlay: SbsFrameLayout
     private lateinit var controlsBar: View
     private var batteryBadge:TextView? = null
+    private var phoneRoot:FrameLayout? = null
     private var phoneTransport:LinearLayout?=null
     private var phonePlay:TextView?=null
     private var phoneGyro:TextView?=null
@@ -198,6 +201,7 @@ class PlayerActivity : Activity(), SensorEventListener {
     private var gyroEnabled = false
     private var dragYaw = 0f
     private var dragPitch = 0f
+    private var invertVerticalDrag = false
     private var sensorYaw = 0f
     private var sensorPitch = 0f
     private var zeroYaw = 0f
@@ -261,7 +265,7 @@ class PlayerActivity : Activity(), SensorEventListener {
             android.util.Log.i("NeoXR", "GL surface ready (onSurfaceReady)")
             runOnUiThread {
                 surfaceTexture = st
-                maybeStart()
+                if(player!=null)attachVideoSurface(st)else maybeStart()
             }
         }
         glView = GLSurfaceView(presentation?.context ?: this).apply {
@@ -289,6 +293,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         sbsOverlay = SbsFrameLayout(this).apply { sbs = ext == null }
         layoutInflater.inflate(R.layout.player_controls, sbsOverlay, true)
         val root = FrameLayout(this)
+        phoneRoot=root
         root.keepScreenOn = true
         if (ext == null) {
             root.addView(glView)
@@ -545,7 +550,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
                 dragYaw += dx * 0.12f
-                dragPitch -= dy * 0.12f
+                dragPitch += dy * 0.12f * if(invertVerticalDrag) 1f else -1f
                 applyView()
                 return true
             }
@@ -673,6 +678,8 @@ class PlayerActivity : Activity(), SensorEventListener {
             setPadding((14*d).toInt(),(10*d).toInt(),(14*d).toInt(),(10*d).toInt())
             if(action!=null) { minHeight=(48*d).toInt();setOnClickListener{action();refreshExperimentalStereoPanel();showControls()} }
         }
+        panel.addView(text("", "fixed3dStatus"))
+        applyEyeShift()
         panel.addView(text("Experimental stereoscopic image"))
         panel.addView(text("", "stereoEnable") {
             renderer.experimentalStereo=!renderer.experimentalStereo;renderer.compareOriginal=false
@@ -954,7 +961,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         rememberPosition()
         saveVideoSettings()
         changingFile = true
-        player?.release()
+        if(BackgroundPlayback.owns(player))BackgroundPlayback.stop(this)else player?.release()
         player = null
         // A fresh player resets all per-video state; finishing this one keeps
         // Back pointed at the folder rather than previously played files.
@@ -1054,7 +1061,7 @@ class PlayerActivity : Activity(), SensorEventListener {
     }
 
     private fun maybeStart() {
-        if (changingFile) return
+        if (changingFile || isFinishing || isDestroyed) return
         android.util.Log.i(
             "NeoXR",
             "maybeStart: surface=${surfaceTexture != null} url=${streamUrl != null} player=${player != null}"
@@ -1064,6 +1071,8 @@ class PlayerActivity : Activity(), SensorEventListener {
         restoreVideoSettings()
         val url = streamUrl ?: return
         preparePlaybackFavorite(defaultSourceUrl?:url)
+        val ongoing=BackgroundPlayback.adopt(this,playbackIdentity)
+        if(ongoing!=null){resumeChoiceMade=true;historyRecorded=true}
         if(!resumeChoiceMade) {
             val saved=positions.get(playbackIdentity) ?: positions.get(url)
             if(saved?.canResume==true) {
@@ -1077,19 +1086,20 @@ class PlayerActivity : Activity(), SensorEventListener {
             resumePos=0
         }
         videoSurface = Surface(st)
-        player = ExoPlayer.Builder(this)
+        if(ongoing==null)BackgroundPlayback.stop(this)
+        player = (ongoing ?: ExoPlayer.Builder(applicationContext)
             // network shares are read by our own SMB source; everything else goes
             // through media3's default set (http, file, content, asset)
             .setMediaSourceFactory(
                 androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
                     if (Smb.isSmb(url)) Smb.Source.Factory()
-                    else androidx.media3.datasource.DefaultDataSource.Factory(this)
+                    else androidx.media3.datasource.DefaultDataSource.Factory(applicationContext)
                 )
             )
             // prefer the bundled FFmpeg decoders: most phones have no hardware
             // decoder for AC-3, E-AC-3, DTS or TrueHD, which are what film rips use
             .setRenderersFactory(
-                androidx.media3.exoplayer.DefaultRenderersFactory(this)
+                androidx.media3.exoplayer.DefaultRenderersFactory(applicationContext)
                     .setExtensionRendererMode(
                         androidx.media3.exoplayer.DefaultRenderersFactory
                             .EXTENSION_RENDERER_MODE_PREFER
@@ -1105,17 +1115,17 @@ class PlayerActivity : Activity(), SensorEventListener {
                 true
             )
             .setHandleAudioBecomingNoisy(true)
-            .build().apply {
+            .build()).apply {
             // local hi-res files often have sparse keyframes (5-10 s GOPs): an exact
             // seek decodes the whole GOP and looks frozen for seconds — snap to the
             // nearest sync frame instead (streams are unaffected, segments align)
-            restoredTrackParameters?.let { trackSelectionParameters = it }
+            if(ongoing==null)restoredTrackParameters?.let { trackSelectionParameters = it }
             setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
             setVideoSurface(videoSurface)
             // resumePos is set on a recreate (glasses plugged in mid-video); a fresh
             // open falls back to where this video was last left
             val start = resumePos
-            setMediaItem(MediaItem.fromUri(url), start)
+            if(ongoing==null)setMediaItem(MediaItem.fromUri(url), start)
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state:Int) {
                     if(state==Player.STATE_ENDED)positions.save(playbackIdentity,0,duration.coerceAtLeast(0),true)
@@ -1130,7 +1140,7 @@ class PlayerActivity : Activity(), SensorEventListener {
                             ?: android.net.Uri.parse(url).lastPathSegment ?: "Video"
                         LibraryStore(this@PlayerActivity).record(intent,title,url)
                     }
-                    if (isPlaying && !startupControlsShown) {
+                    if (isPlaying && !startupControlsShown && activityResumed) {
                         startupControlsShown = true
                         showControls()
                     }
@@ -1204,11 +1214,16 @@ class PlayerActivity : Activity(), SensorEventListener {
                     setFormat(angle, layout)
                     saveVideoSettings()
                 }
-            })
+            }.also{uiPlayerListener=it})
             applyAudioOutput(this)
-            prepare()
-            playWhenReady = true
+            if(ongoing==null){prepare();playWhenReady = true}
         }
+        if(ongoing!=null)player?.let { p ->
+            renderer.setVideoSize(p.videoSize.width,p.videoSize.height)
+            uiPlayerListener?.onTracksChanged(p.currentTracks)
+            uiPlayerListener?.onCues(p.currentCues)
+        }
+        if(activityResumed)syncBackgroundPlayback()
     }
 
     /** Applies projection + eye layout to the renderer and highlights the side buttons. */
@@ -1217,6 +1232,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         screenAngle = angle
         stereo = layout
         renderer.configure(angle, layout)
+        applyEyeShift()
         player?.videoSize?.let { renderer.setVideoSize(it.width, it.height) }
         for ((a, b) in screenBtns) mark(b, a == angle)
         for ((l, b) in layoutBtns) mark(b, l == layout)
@@ -1521,8 +1537,17 @@ class PlayerActivity : Activity(), SensorEventListener {
         row.layoutParams=row.layoutParams
     }
 
+    private fun batteryOnlyRemote() = glassesDisplay!=null && player!=null && resumeDialog==null && controlsBar.visibility!=View.VISIBLE &&
+        getSharedPreferences("neoxr",MODE_PRIVATE).getBoolean("batteryOnlyRemote",false)
+
     private fun updatePhoneTransportVisibility() {
-        phoneTransport?.visibility=if(glassesDisplay!=null && player!=null && resumeDialog==null && controlsBar.visibility!=View.VISIBLE)View.VISIBLE else View.GONE
+        val batteryOnly=batteryOnlyRemote()
+        phoneTransport?.visibility=if(glassesDisplay!=null && player!=null && resumeDialog==null && controlsBar.visibility!=View.VISIBLE && !batteryOnly)View.VISIBLE else View.GONE
+        if(glassesDisplay!=null) {
+            levelView?.visibility=if(batteryOnly)View.GONE else View.VISIBLE
+            phoneRoot?.setBackgroundColor(if(batteryOnly)android.graphics.Color.BLACK else uiColor(R.color.backdrop))
+        }
+        updateBatteryBadge()
     }
 
     private fun refreshGyroButtons() {
@@ -1749,15 +1774,32 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     /** Manual stereo convergence: shifts each eye's image toward (+) or apart (−). */
     private fun adjustEyeShift(d: Int) {
+        if(fixed3dActive()) {
+            sbsOverlay.flash("3D value is fixed in main Settings")
+            showControls()
+            return
+        }
         eyeShiftDp = (eyeShiftDp + d).coerceIn(-30, 30)
         applyEyeShift()
         showControls()
     }
 
+    private fun fixed3dActive() = stereo!="off" && getSharedPreferences("neoxr",MODE_PRIVATE).getBoolean("fixed3dEnabled",false)
+
     private fun applyEyeShift() {
-        renderer.eyeShiftPx = (eyeShiftDp * resources.displayMetrics.density).toInt()
-        findViewById<TextView>(R.id.txtEye)?.text =
-            if (eyeShiftDp == 0) "3D" else "3D%+d".format(eyeShiftDp)
+        val fixed=fixed3dActive()
+        // Keep eyeShiftDp as the file's own value so disabling the global override restores it.
+        val value=if(fixed)getSharedPreferences("neoxr",MODE_PRIVATE).getInt("fixed3dValue",0).coerceIn(-30,30)else eyeShiftDp
+        renderer.eyeShiftPx = (value * resources.displayMetrics.density).toInt()
+        sbsOverlay.findViewById<TextView>(R.id.txtEye)?.apply {
+            text=(if(value==0)"3D"else String.format(java.util.Locale.ENGLISH,"3D%+d",value)) + if(fixed)"*"else""
+            contentDescription=if(fixed)"3D $value, fixed for all 3D videos"else"3D $value"
+        }
+        sbsOverlay.findViewWithTag<TextView>("fixed3dStatus")?.apply {
+            text=if(fixed)"* 3D value fixed in main Settings"else""
+            visibility=if(fixed)View.VISIBLE else View.GONE
+        }
+        for(id in intArrayOf(R.id.btnEyeMinus,R.id.btnEyePlus))sbsOverlay.findViewById<View>(id)?.alpha=if(fixed)0.45f else 1f
     }
 
     private fun preparePlaybackFavorite(url:String) {
@@ -1787,6 +1829,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         phoneTransport?.visibility=View.GONE
         refreshPlaybackFavorite()
         controlsBar.visibility = View.VISIBLE
+        updatePhoneTransportVisibility()
         leftPanel.visibility = View.VISIBLE
         rightPanel.visibility = View.VISIBLE
         fileButtons.visibility = View.VISIBLE
@@ -1799,9 +1842,19 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     private fun updateBatteryBadge() {
         val battery=BatteryMonitor.status
-        val value=battery.percent?.let{String.format(java.util.Locale.ENGLISH,"Battery %.0f%%",it)}?:"Battery —"
-        val label=value+if(battery.charging)" · Charging"else""
-        batteryBadge?.let{if(it.text.toString()!=label)it.text=label}
+        val batteryOnly=::controlsBar.isInitialized && batteryOnlyRemote()
+        val value=battery.percent?.let{String.format(java.util.Locale.ENGLISH,if(batteryOnly)"%.0f%%"else"Battery %.0f%%",it)}?:if(batteryOnly)"—"else"Battery —"
+        val label=value+if(battery.charging && !batteryOnly)" · Charging"else""
+        batteryBadge?.let{
+            if(it.text.toString()!=label)it.text=label
+            it.setTextColor(if(batteryOnly)android.graphics.Color.WHITE else uiColor(R.color.on_surface))
+            if(batteryOnly) {
+                val size=(22*resources.displayMetrics.density).toInt()
+                val icon=BatteryIconDrawable(battery.percent?.toFloat()).apply{setBounds(0,0,size,size)}
+                it.setCompoundDrawables(icon,null,null,null)
+                it.compoundDrawablePadding=(6*resources.displayMetrics.density).toInt()
+            }else it.setCompoundDrawables(null,null,null,null)
+        }
     }
     private fun updateProgress() {
         val p = player ?: return
@@ -2327,8 +2380,35 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    private fun attachVideoSurface(texture:SurfaceTexture) {
+        if(isFinishing || isDestroyed)return
+        val old=videoSurface
+        videoSurface=Surface(texture)
+        player?.setVideoSurface(videoSurface)
+        old?.release()
+    }
+
+    private fun syncBackgroundPlayback():Boolean {
+        val p=player?:return false
+        if(!BackgroundPlayback.enabled(this) || isFinishing || changingFile)return false
+        return BackgroundPlayback.start(this,p,playbackIdentity,playbackFavorite?.name?:feedTitle?:"NeoXR video")
+    }
+
+    /** Called on the main thread when Stop or another video takes ownership. */
+    internal fun detachBackgroundPlayer(target:ExoPlayer) {
+        if(player!==target)return
+        uiPlayerListener?.let{target.removeListener(it)};uiPlayerListener=null
+        videoSurface?.let{target.clearVideoSurface(it)}
+        player=null
+        finish()
+    }
+
     override fun onResume() {
         super.onResume()
+        activityResumed=true
+        invertVerticalDrag=getSharedPreferences("neoxr",MODE_PRIVATE).getBoolean("invertVerticalDrag",false)
+        applyEyeShift()
+        updatePhoneTransportVisibility()
         if(subtitleRevision!=SubtitleDefaults.revision(this)) {
             subtitleRevision=SubtitleDefaults.revision(this);subtitleOverride=false
             applySubtitleSettings(SubtitleDefaults.load(this))
@@ -2339,6 +2419,8 @@ class PlayerActivity : Activity(), SensorEventListener {
         refreshPlaybackFavorite()
         audioOutputMonitor.start()
         glView.onResume()
+        videoSurface?.takeIf{it.isValid}?.let{player?.setVideoSurface(it)}
+        syncBackgroundPlayback()
         val sm = getSystemService(SENSOR_SERVICE) as SensorManager
         val sensor = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
             ?: sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -2354,6 +2436,8 @@ class PlayerActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        activityResumed=false
+        val keepPlaying=syncBackgroundPlayback()
         audioOutputMonitor.stop()
         stereoPanelInteracting=false
         renderer.compareOriginal=false
@@ -2362,8 +2446,11 @@ class PlayerActivity : Activity(), SensorEventListener {
         handler.removeCallbacks(progressTick)
         handler.removeCallbacks(hideControls)
         (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this)
-        player?.pause()
-        glView.onPause()
+        if(!keepPlaying)player?.pause()
+        if(!keepPlaying || glassesDisplay==null) {
+            if(keepPlaying)videoSurface?.let{player?.clearVideoSurface(it)}
+            glView.onPause()
+        }
         // leaving: free the glasses now, not in onDestroy — that runs only after the
         // screen underneath has resumed and tried to show its own presentation there
         if (isFinishing) presentation?.dismiss()
@@ -2448,7 +2535,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         super.onStop()
         // release the glasses' IMU socket while off screen: it accepts one client,
         // and holding it here would deny head tracking to the next player opened
-        if (headMode) {
+        if (headMode && !(BackgroundPlayback.owns(player) && BackgroundPlayback.enabled(this) && glassesDisplay!=null && !isFinishing)) {
             headMode = false
             headTracker?.stop()
             headTracker = null
@@ -2468,7 +2555,13 @@ class PlayerActivity : Activity(), SensorEventListener {
             .unregisterDisplayListener(displayListener)
         headTracker?.stop()
         presentation?.dismiss()
-        player?.release()
+        val current=player
+        uiPlayerListener?.let{current?.removeListener(it)};uiPlayerListener=null
+        videoSurface?.let{current?.clearVideoSurface(it)}
+        if(BackgroundPlayback.owns(current)) {
+            if(isFinishing)BackgroundPlayback.stop(this)
+        }else current?.release()
+        player=null
         videoSurface?.release()
         surfaceTexture?.release()
     }

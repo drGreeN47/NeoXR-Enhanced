@@ -451,7 +451,7 @@ class MainActivity : AppCompatActivity() {
         val panel=modal("File information")
         fun date(value:Long)=if(value>0)java.text.DateFormat.getDateTimeInstance().format(java.util.Date(value)) else "Not available"
         val last=library.list("history").filter{it.url==item.url || (item.isFolder && it.volume==item.volume && it.folder.startsWith(item.url))}.maxOfOrNull{it.time}?:0L
-        panel.addView(text("Name: ${item.name}\nType: ${if(item.isFolder)"Folder" else "Video"}\nPath: ${if(item.kind=="smbFolder" || item.kind=="smbVideo")display(item.url) else item.folder.ifEmpty{item.url}}\nSize: ${if(item.size<0)"Not available" else "${item.size} bytes"}\nCreated: ${date(item.created)}\nModified: ${date(item.modified)}\nLast viewed: ${if(last==0L)"Never" else date(last)}",12f).apply{maxLines=Int.MAX_VALUE;setLineSpacing(0f,1.3f)})
+        panel.addView(text("Name: ${item.name}\nType: ${if(item.isFolder)"Folder" else "Video"}\nPath: ${if(item.kind=="smbFolder" || item.kind=="smbVideo")display(item.url) else item.folder.ifEmpty{item.url}}\nSize: ${formatFileSize(item.size)}\nCreated: ${date(item.created)}\nModified: ${date(item.modified)}\nLast viewed: ${if(last==0L)"Never" else date(last)}",12f).apply{maxLines=Int.MAX_VALUE;setLineSpacing(0f,1.3f)})
     }
     private fun shareUri(value:String,mime:String?) {
         val intent=Intent(Intent.ACTION_SEND).apply {
@@ -593,7 +593,15 @@ class MainActivity : AppCompatActivity() {
             val destination=data?.data
             if(resultCode!=RESULT_OK || destination==null || item==null)return
             runCatching {
-                runCatching {contentResolver.takePersistableUriPermission(destination,data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))}
+                runCatching {
+                    val read=data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0
+                    val write=data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION!=0
+                    when {
+                        read && write->contentResolver.takePersistableUriPermission(destination,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        read->contentResolver.takePersistableUriPermission(destination,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        write->contentResolver.takePersistableUriPermission(destination,Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    }
+                }
                 SmbDownloadService.start(this,item.url,item.name,destination)
                 if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
                     runCatching{requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),82)}
@@ -624,18 +632,22 @@ class MainActivity : AppCompatActivity() {
         }.onFailure { val panel=modal("Folder access");panel.addView(text(it.message?:"Cannot access this folder.",12f)) }
     }
 
+    private fun formatFileSize(bytes:Long):String {
+        if(bytes<0)return "Size unavailable"
+        val units=arrayOf("B","KB","MB","GB","TB","PB","EB")
+        var size=bytes.toDouble();var unit=0
+        while(size>=1000 && unit<units.lastIndex){size/=1000;unit++}
+        if(unit==0)return "$bytes B"
+        // Promote a value that would round to 1000 in the smaller unit.
+        if(size>=999.95 && unit<units.lastIndex){size/=1000;unit++}
+        val number=String.format(java.util.Locale.ENGLISH,"%.1f",size).removeSuffix(".0")
+        return "$number ${units[unit]}"
+    }
+
     private fun sortingDetail(item:LibraryItem,history:List<LibraryItem>):String? {
         fun date(value:Long)=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.ENGLISH).format(java.util.Date(value))
         return when(sortMethod) {
-            1 -> {
-                if(item.size<0)"Size unavailable" else if(item.size<1024)"${item.size} B" else {
-                    var size=item.size.toDouble();var unit=0
-                    val units=arrayOf("KiB","MiB","GiB","TiB","PiB","EiB")
-                    size/=1024
-                    while(size>=1024 && unit<units.lastIndex){size/=1024;unit++}
-                    String.format(java.util.Locale.ENGLISH,"%.1f %s",size,units[unit])
-                }
-            }
+            1 -> formatFileSize(item.size)
             2 -> if(item.created>0)date(item.created)else"Date unavailable"
             3 -> BrowserSorting.lastViewed(item,history).let{if(it>0)date(it)else"Never viewed"}
             else -> null
@@ -862,6 +874,55 @@ class MainActivity : AppCompatActivity() {
             isChecked=prefs.getBoolean("rememberFiles",true)
             setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("rememberFiles",checked).apply() }
         },LinearLayout.LayoutParams(-1,dp(54)))
+        panel.addView(Switch(this).apply {
+            text="Invert vertical touch movement";textSize=12f;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            isChecked=prefs.getBoolean("invertVerticalDrag",false)
+            setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("invertVerticalDrag",checked).apply() }
+        },LinearLayout.LayoutParams(-1,dp(54)))
+        panel.addView(text("Reverses up/down swipes when looking around a VR video. Applies to all videos; gyroscope and horizontal movement stay the same.",11f,true).apply{maxLines=Int.MAX_VALUE})
+        panel.addView(Switch(this).apply {
+            text="Use fixed 3D value for all 3D videos";textSize=12f;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            isChecked=prefs.getBoolean("fixed3dEnabled",false)
+            setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("fixed3dEnabled",checked).apply() }
+        },LinearLayout.LayoutParams(-1,dp(54)))
+        val fixed3dLabel=text("Fixed 3D value: "+String.format(java.util.Locale.ENGLISH,"%+d",prefs.getInt("fixed3dValue",0).coerceIn(-30,30)),12f)
+        panel.addView(fixed3dLabel)
+        panel.addView(SeekBar(this).apply {
+            max=60;progress=prefs.getInt("fixed3dValue",0).coerceIn(-30,30)+30
+            contentDescription="Fixed 3D value, minus 30 to plus 30"
+            progressTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary));thumbTintList=progressTintList
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(view:SeekBar,value:Int,user:Boolean) {
+                    if(user) {
+                        fixed3dLabel.text="Fixed 3D value: "+String.format(java.util.Locale.ENGLISH,"%+d",value-30)
+                        prefs.edit().putInt("fixed3dValue",value-30).apply()
+                    }
+                }
+                override fun onStartTrackingTouch(view:SeekBar){}
+                override fun onStopTrackingTouch(view:SeekBar){}
+            })
+        },LinearLayout.LayoutParams(-1,dp(44)))
+        panel.addView(text("Overrides the regular 3D adjustment for every SBS / OU video, including previously saved files. Turn off to restore each file's own value. Experimental 3D Convergence and 3D Depth are separate controls.",11f,true).apply{maxLines=Int.MAX_VALUE})
+        panel.addView(Switch(this).apply {
+            text="Battery-only phone screen";textSize=12f;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            isChecked=prefs.getBoolean("batteryOnlyRemote",false)
+            setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("batteryOnlyRemote",checked).apply() }
+        },LinearLayout.LayoutParams(-1,dp(54)))
+        panel.addView(text("With a separate XR display, hiding the main controls leaves a black phone screen with only the battery icon and charge percentage. Tap to show controls again. The display stays on; video continues in the glasses.",11f,true).apply{maxLines=Int.MAX_VALUE})
+        panel.addView(Switch(this).apply {
+            text="Background playback";textSize=12f;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            isChecked=prefs.getBoolean("backgroundPlayback",false)
+            setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("backgroundPlayback",checked).apply() }
+        },LinearLayout.LayoutParams(-1,dp(54)))
+        panel.addView(text("Keep playing when NeoXR is minimized or the phone is locked. Control playback from the media notification. Phone-only playback continues as audio. Video in glasses depends on Android keeping the external display active. Closing the file, Stop, or removing NeoXR from recent apps ends playback. Off by default.",11f,true).apply{maxLines=Int.MAX_VALUE})
         panel.addView(button("Reset settings for all files") {
             confirm("Reset settings for all files?",{getSharedPreferences("video_settings",MODE_PRIVATE).edit().clear().apply();settings()})
         })

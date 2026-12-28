@@ -1,4 +1,4 @@
-# NeoXR Enhanced 1.10.0
+# NeoXR Enhanced 1.10.3
 
 See [CUSTOM-CHANGES.txt](CUSTOM-CHANGES.txt) for the current custom features, build details and validation. The upstream documentation follows.
 
@@ -11,7 +11,10 @@ resolution, and the phone becomes a remote control with a touchpad. NeoXR plays
 180° and 360° video, side-by-side and over-under 3D, local files, and video from
 sites that serve a [DeoVR JSON API](https://deovr.com/app/doc) feed.
 
-## Custom release 1.10.0
+## Custom release 1.10.3
+
+New in 1.10.3: optional fixed 3D value for all SBS/OU videos, a battery-only black phone remote, and background audio playback with media controls. XR video while locked depends on Android keeping the external display available. All three are off by default. See [release notes](docs/release-1.10.3.md) for behavior and validation.
+
 
 Based on [NeoXR 1.6](https://github.com/NeoXR-app/NeoXR/commit/00e7cf544de3bf4b55104ba91edc2d4dbdd416f5), with favorites, history, file operations, configurable themes, per-file settings, experimental stereo processing and phone-side playback controls. See [CHANGELOG.md](CHANGELOG.md) for the cumulative changes.
 
@@ -221,9 +224,9 @@ profile settings).
 
 ```bash
 git clone https://github.com/drGreeN47/NeoXR-Enhanced.git
-cd NeoXR
+cd NeoXR-Enhanced
 ./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/NeoXR-1.10.0-custom.apk
+# APK: app/build/outputs/apk/debug/NeoXR-1.10.3-custom.apk
 ```
 
 You need JDK 17 and the Android SDK (compileSdk 35). Release builds are signed with
