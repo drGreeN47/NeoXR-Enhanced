@@ -489,10 +489,10 @@ class PlayerActivity : Activity(), SensorEventListener {
         buildExperimentalStereoPanel()
         btn3d = sbsOverlay.findViewById(R.id.btn3d)
         btn3d.setUiBackground(R.drawable.bg_input)
-        val gearSize=(20*resources.displayMetrics.density).toInt()
+        val gearSize=(16*resources.displayMetrics.density).toInt()
         val gear=SettingsGearDrawable(uiColor(R.color.primary),gearSize).apply{setBounds(0,0,gearSize,gearSize)}
         btn3d.setCompoundDrawables(gear,null,null,null)
-        btn3d.compoundDrawablePadding=(4*resources.displayMetrics.density).toInt()
+        btn3d.compoundDrawablePadding=(2*resources.displayMetrics.density).toInt()
         applyRemoteDims()
         btn3d.setOnClickListener {
             eyePanel.visibility =
@@ -1408,7 +1408,7 @@ class PlayerActivity : Activity(), SensorEventListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, (36 * d).toInt(),
+                FrameLayout.LayoutParams.WRAP_CONTENT, (40 * d).toInt(),
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             ).apply { topMargin = (8 * d).toInt() }
             visibility = View.GONE
@@ -1435,12 +1435,10 @@ class PlayerActivity : Activity(), SensorEventListener {
                     minWidth=(44*d).toInt();minHeight=(44*d).toInt()
                 }
                 setOnClickListener { action() }
-                parent.addView(this,index, LinearLayout.LayoutParams(
-                    ((if(parent===fileButtons)48 else 44) * d).toInt(),
-                    if(parent===fileButtons)LinearLayout.LayoutParams.MATCH_PARENT else (44*d).toInt()
-                ).apply { marginStart = (2 * d).toInt(); marginEnd = (2 * d).toInt() })
+                parent.addView(this,index, if(parent===fileButtons)LinearLayout.LayoutParams((40*d).toInt(),(40*d).toInt())
+                    else LinearLayout.LayoutParams(0,(44*d).toInt(),1f))
             }
-        btnPrevious=fileButton("|◀", "Previous file", index > 0,transport,0) { changeFile(queue[index - 1]) }
+        btnPrevious=fileButton("|◀", "Previous file", index > 0,transport,transport.indexOfChild(transport.findViewById(R.id.btnRw))) { changeFile(queue[index - 1]) }
         fileButton("✕", "Close file", true) { finish() }
         minimizeButton=fileButton("▣","Minimize video",true){minimizeVideo()}.apply{visibility=if(MiniPlayer.enabled(this@PlayerActivity))View.VISIBLE else View.GONE}
         btnNext=fileButton("▶|", "Next file", index >= 0 && index < queue.lastIndex,transport,transport.indexOfChild(forwardButton)+1) {
@@ -1457,8 +1455,8 @@ class PlayerActivity : Activity(), SensorEventListener {
         }
         updateBatteryBadge()
         settingsGear=PageSettings.icon(this).apply {
-            layoutParams=FrameLayout.LayoutParams((40*d).toInt(),(40*d).toInt(),Gravity.TOP or Gravity.END).apply{
-                topMargin=(4*d).toInt();marginEnd=(8*d).toInt()
+            layoutParams=FrameLayout.LayoutParams((40*d).toInt(),(40*d).toInt(),Gravity.TOP or Gravity.START).apply{
+                topMargin=(4*d).toInt();marginStart=(8*d).toInt()
             }
             sbsOverlay.addView(this)
         }
@@ -1497,14 +1495,15 @@ class PlayerActivity : Activity(), SensorEventListener {
         val d=resources.displayMetrics.density
         val top=phoneTopInset()
         val right=if(android.os.Build.VERSION.SDK_INT>=28)sbsOverlay.rootWindowInsets?.displayCutout?.safeInsetRight?:0 else 0
+        val left=if(android.os.Build.VERSION.SDK_INT>=28)sbsOverlay.rootWindowInsets?.displayCutout?.safeInsetLeft?:0 else 0
         batteryBadge?.let { badge ->
             (badge.layoutParams as FrameLayout.LayoutParams).apply {
-                gravity=Gravity.TOP or Gravity.END;topMargin=top+(8*d).toInt();marginEnd=right+(if(settingsGear!=null)60*d else 12*d).toInt()
+                gravity=Gravity.TOP or Gravity.END;topMargin=top+(8*d).toInt();marginEnd=right+(12*d).toInt()
             }
             badge.layoutParams=badge.layoutParams
         }
         settingsGear?.let{gear->
-            (gear.layoutParams as FrameLayout.LayoutParams).apply{topMargin=top+(4*d).toInt();marginEnd=right+(8*d).toInt()}
+            (gear.layoutParams as FrameLayout.LayoutParams).apply{gravity=Gravity.TOP or Gravity.START;topMargin=top+(4*d).toInt();marginStart=left+(8*d).toInt();marginEnd=0}
             gear.layoutParams=gear.layoutParams
         }
         if(::fileButtons.isInitialized) {
@@ -1591,69 +1590,34 @@ class PlayerActivity : Activity(), SensorEventListener {
         val portrait = resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_PORTRAIT
         positionPhoneHeader()
-        val btnW = ((if (portrait) 76 else 100) * d).toInt()
-        val stepW = ((if (portrait) 112 else 124) * d).toInt()
+        val btnW = ((if (portrait) 96 else 100) * d).toInt()
+        val colBottom=146
+        val screenHeight=if(sbsOverlay.height>0)sbsOverlay.height/d else resources.displayMetrics.heightPixels/d
+        val captionSpace=if(portrait && glassesDisplay!=null)40 else 0
+        val available=screenHeight-colBottom-phoneTopInset()/d-52-captionSpace
+        val sideHeight=kotlin.math.min(if(portrait)44 else 28,(available/7-3).toInt()).coerceAtLeast(20)
+        val stepW = btnW
         val txt = if (portrait) 13f else 14f
         for (b in (0 until leftPanel.childCount).map { leftPanel.getChildAt(it) }
-            .filterIsInstance<TextView>().filter { it.isClickable } + layoutBtns.values) {
+            .filterIsInstance<TextView>().filter { it.isClickable } + (0 until rightPanel.childCount).map { rightPanel.getChildAt(it) }.filterIsInstance<TextView>().filter { it.isClickable }) {
             b.textSize = if (portrait) txt else 12f
             b.layoutParams = (b.layoutParams as LinearLayout.LayoutParams)
-                .apply { width = btnW; height = ((if (portrait) 44 else 28) * d).toInt(); topMargin = (3 * d).toInt() }
+                .apply { width = btnW; height = (sideHeight * d).toInt(); topMargin = (3 * d).toInt() }
+        }
+        for(column in listOf(leftPanel,rightPanel)) {
+            for(i in 0 until column.childCount) {
+                val child=column.getChildAt(i)
+                if(child is TextView && !child.isClickable)child.visibility=if(portrait)View.VISIBLE else View.GONE
+            }
         }
         for (r in stepperRows) {
             r.layoutParams = (r.layoutParams as LinearLayout.LayoutParams)
-                .apply { width = stepW; height = ((if (portrait) 44 else 28) * d).toInt(); topMargin = (3 * d).toInt() }
+                .apply { width = stepW; height = (sideHeight * d).toInt(); topMargin = (3 * d).toInt() }
+            for(i in 0 until r.childCount)(r.getChildAt(i) as? TextView)?.textSize=
+                if(r.getChildAt(i).isClickable){if(portrait)18f else 16f}else 11f
         }
 
-        // Portrait keeps the seek row full-width, with separate transport and
-        // settings rows above it so previous/next never overlap 3D/CC/quality.
-        val rowTop = sbsOverlay.findViewById<FrameLayout>(R.id.rowTop)
-        val rowMain = sbsOverlay.findViewById<LinearLayout>(R.id.rowMain)
-        fun frameLp(gravity: Int) = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, gravity
-        )
-        fun rowLp() = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        if (portrait && btnPlay.parent === rowMain) {
-            listOf(btnPrevious,btnRw, btnPlay, btnFf,btnNext, btn3d, btnQuality).forEach { rowMain.removeView(it) }
-            btnTracks?.let { rowMain.removeView(it) }
-            val play = playGroup ?: LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                playGroup = this
-            }
-            val side = sideGroup ?: LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                sideGroup = this
-            }
-            play.removeAllViews(); side.removeAllViews()
-            listOf(btnPrevious,btnRw, btnPlay, btnFf,btnNext).forEach { play.addView(it, rowLp()) }
-            btnTracks?.let { side.addView(it, rowLp()) }
-            side.addView(btnQuality, rowLp())
-            rowTop.removeAllViews()
-            // Separate transport and settings rows prevent five playback buttons
-            // overlapping 3D/CC/quality on narrow portrait screens.
-            rowTop.minimumHeight=(88*d).toInt()
-            rowTop.addView(btn3d, frameLp(Gravity.START or Gravity.BOTTOM))
-            rowTop.addView(play, frameLp(Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-            rowTop.addView(side, frameLp(Gravity.END or Gravity.BOTTOM))
-            rowTop.visibility = View.VISIBLE
-        } else if (!portrait && btnPlay.parent !== rowMain) {
-            playGroup?.removeAllViews(); sideGroup?.removeAllViews()
-            rowTop.removeAllViews()
-            rowTop.visibility = View.GONE
-            rowMain.addView(btnPrevious, 0, rowLp())
-            rowMain.addView(btnRw, 1, rowLp())
-            rowMain.addView(btnPlay, 2, rowLp())
-            rowMain.addView(btnFf, 3, rowLp())
-            rowMain.addView(btnNext, 4, rowLp())
-            rowMain.addView(btn3d, rowLp())
-            btnTracks?.let { rowMain.addView(it, rowLp()) }
-            rowMain.addView(btnQuality, rowLp())
-        }
-
+        // A shared seven-cell transport row is used in both orientations.
         // ✕: top-right in portrait (the front camera sits top-center there);
         // top-center in landscape, where the side columns own the corners
         (fileButtons.layoutParams as FrameLayout.LayoutParams).let {
@@ -1674,11 +1638,18 @@ class PlayerActivity : Activity(), SensorEventListener {
         sbsOverlay.findViewById<View>(R.id.panelHeightRow)?.visibility =
             if (portrait && hRow != null) View.GONE else View.VISIBLE
 
+        // Give both columns the same outer height, so their first rows also align.
+        val columnWidth=View.MeasureSpec.makeMeasureSpec(btnW,View.MeasureSpec.EXACTLY)
+        val unlimited=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED)
+        leftPanel.measure(columnWidth,unlimited);rightPanel.measure(columnWidth,unlimited)
+        val columnHeight=maxOf(leftPanel.measuredHeight,rightPanel.measuredHeight)
+
         // the deeper portrait bar pushes the columns (and the panels above them) up
-        val colBottom = if (portrait) 190 else 112
+        // All side controls share the same dimensions, including direct W/Z buttons.
         for (col in listOf(leftPanel, rightPanel)) {
             (col.layoutParams as FrameLayout.LayoutParams).bottomMargin =
                 (colBottom * d).toInt()
+            (col.layoutParams as FrameLayout.LayoutParams).apply{width=btnW;height=columnHeight}
             col.layoutParams = col.layoutParams
         }
         // columns: caption ~26dp + 5 rows of 48dp above the bar

@@ -1,4 +1,4 @@
-# NeoXR Enhanced 1.10.5
+# NeoXR Enhanced 1.10.6
 
 See [CUSTOM-CHANGES.txt](CUSTOM-CHANGES.txt) for the current custom features, build details and validation. The upstream documentation follows.
 
@@ -11,7 +11,10 @@ resolution, and the phone becomes a remote control with a touchpad. NeoXR plays
 180° and 360° video, side-by-side and over-under 3D, local files, and video from
 sites that serve a [DeoVR JSON API](https://deovr.com/app/doc) feed.
 
-## Custom release 1.10.5
+## Custom release 1.10.6
+
+New in 1.10.6: compact aligned player controls, a full-width timeline, and local-file context menus in Favorites and History. See [release notes](docs/release-1.10.6.md).
+
 
 New in 1.10.4: settings access from every app page and an optional experimental in-app mini player for uninterrupted browsing. Enable Mini player when going back in Settings. See [release notes](docs/release-1.10.5.md) for controls and XR-preview limitations.
 
@@ -229,7 +232,7 @@ profile settings).
 git clone https://github.com/drGreeN47/NeoXR-Enhanced.git
 cd NeoXR-Enhanced
 ./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/NeoXR-1.10.5-custom.apk
+# APK: app/build/outputs/apk/debug/NeoXR-1.10.6-custom.apk
 ```
 
 You need JDK 17 and the Android SDK (compileSdk 35). Release builds are signed with

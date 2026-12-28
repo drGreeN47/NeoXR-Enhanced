@@ -24,13 +24,33 @@ class LocalFileActions(private val context: Context) {
     fun rememberFile(item:LibraryItem,uri:Uri,grantedFlags:Int) {
         require(uri.authority==authority){"Select the file under Internal storage or the SD card, rather than Recents."}
         val id=D.getDocumentId(uri)
-        require(id.substringBefore(':').equals(volume(item),true) && id.substringAfter(':').trim('/')==path(item).trim('/')){"Select the exact file: ${item.name}"}
+        val selected=info(uri)
+        val originalId=Uri.parse(item.url).takeIf{it.authority==authority}?.let{runCatching{D.getDocumentId(it)}.getOrNull()}
+        val expected=originalId?:if(item.folder.isNotEmpty())volume(item)+":"+path(item).trim('/')else null
+        require(LocalOperationRules.matchesFileGrant(item.name,item.size,expected,selected.getString("name"),selected.optLong("size",-1),id)){"Select the exact file: ${item.name}"}
         resolver.takePersistableUriPermission(uri,grantedFlags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
-        prefs.edit().putString("documentFile:${item.volume}:${path(item)}",uri.toString()).apply()
+        if(item.folder.isNotEmpty())prefs.edit().putString("documentFile:${item.volume}:${path(item)}",uri.toString()).apply()
+        prefs.edit().putString("documentUri:${item.url}",uri.toString()).apply()
     }
     fun sourceInitial(item:LibraryItem)=D.buildDocumentUri(authority,volume(item)+":"+path(item).trim('/'))
     fun resolve(item:LibraryItem,write:Boolean=true):Uri? {
-        prefs.getString("documentFile:${item.volume}:${path(item)}",null)?.let{value->
+        if(!item.isFolder) {
+            prefs.getString("documentUri:${item.url}",null)?.let{value->
+                val uri=Uri.parse(value)
+                if(resolver.persistedUriPermissions.any{it.uri==uri && if(write)it.isWritePermission else it.isReadPermission})return uri
+            }
+            val original=Uri.parse(item.url)
+            if(original.scheme=="content" && D.isDocumentUri(context,original) && resolver.persistedUriPermissions.any{it.uri==original && if(write)it.isWritePermission else it.isReadPermission})return original
+            if(!write && original.scheme=="content") {
+                val uriAccess=context.checkUriPermission(original,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED
+                val mediaPermission=if(android.os.Build.VERSION.SDK_INT>=33)android.Manifest.permission.READ_MEDIA_VIDEO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+                val mediaAccess=original.authority=="media" && context.checkSelfPermission(mediaPermission)==android.content.pm.PackageManager.PERMISSION_GRANTED
+                if(uriAccess || mediaAccess || original.authority==context.packageName+".files")return original
+            }
+            // An opaque URI must never be guessed as a same-named file in a granted root.
+            if(item.folder.isEmpty())return null
+        }
+        if(item.isFolder || item.folder.isNotEmpty())prefs.getString("documentFile:${item.volume}:${path(item)}",null)?.let{value->
             val uri=Uri.parse(value)
             if(resolver.persistedUriPermissions.any{it.uri==uri && if(write)it.isWritePermission else it.isReadPermission})return uri
         }
@@ -48,11 +68,7 @@ class LocalFileActions(private val context: Context) {
     }
     fun initial(item:LibraryItem)=D.buildDocumentUri(authority,volume(item)+":"+(if(item.isFolder)item.url.trimEnd('/').substringBeforeLast('/',"") else item.folder).trim('/'))
     fun info(uri:Uri):JSONObject {
-        resolver.query(uri,arrayOf(D.Document.COLUMN_DISPLAY_NAME,D.Document.COLUMN_MIME_TYPE,D.Document.COLUMN_SIZE,D.Document.COLUMN_LAST_MODIFIED),null,null,null)?.use{c->
-            require(c.moveToFirst()){ "Object no longer exists" }
-            return JSONObject().put("name",c.getString(0)).put("mime",c.getString(1)).put("size",if(c.isNull(2))-1L else c.getLong(2)).put("modified",c.getLong(3))
-        }
-        error("Cannot read object")
+        return LocalMediaInfo.info(context,uri)
     }
     fun listFolder(folder:LibraryItem,media:List<LibraryItem>):List<LibraryItem> {
         val parent=resolve(folder,false)?:return emptyList()
@@ -82,6 +98,7 @@ class LocalFileActions(private val context: Context) {
     private fun copyDocument(source:Uri,target:Uri):Uri {
         val metadata=info(source)
         val name=metadata.getString("name")
+        require(LocalOperationRules.validName(name)){"The provider returned an unsupported file name."}
         require(children(target).none{info(it).optString("name")==name}){"A destination item named $name already exists."}
         val created=D.createDocument(resolver,target,metadata.getString("mime"),name)?:error("Cannot create $name")
         try {
@@ -107,9 +124,9 @@ class LocalFileActions(private val context: Context) {
     }
     fun transfer(item:LibraryItem,destination:Uri,move:Boolean):Uri {
         val source=requireNotNull(resolve(item,move)){"Folder access is required."}
-        val sourceId=D.getDocumentId(source).trimEnd('/')
+        val sourceId=runCatching{D.getDocumentId(source).trimEnd('/')}.getOrNull()
         val destinationId=D.getTreeDocumentId(destination).trimEnd('/')
-        require(!(destination.authority==source.authority && !LocalOperationRules.allowedDestination(sourceId,destinationId))){"Choose a destination outside the source folder."}
+        require(!(sourceId!=null && destination.authority==source.authority && !LocalOperationRules.allowedDestination(sourceId,destinationId))){"Choose a destination outside the source folder."}
         val target=D.buildDocumentUriUsingTree(destination,D.getTreeDocumentId(destination))
         val before=if(move)snapshot(source) else emptyMap()
         val copied=copyDocument(source,target)

@@ -225,6 +225,16 @@ class MainActivity : AppCompatActivity() {
         },LinearLayout.LayoutParams(0,-2,1f))
         if(edit!=null) r.addView(icon("edit","Rename shortcut") { edit() })
         r.addView(icon(removeIcon,if(removeIcon=="minus") "Remove from history" else "Remove shortcut") { remove() })
+        if(item.isFolder || LocalVideoRules.isLocalFile(item) || Smb.isSmb(item.url)) {
+            fun bind(view:View) {
+                view.setOnClickListener{open()}
+                view.setOnLongClickListener{contextMenu(item);true}
+                if(view is ViewGroup)for(i in 0 until view.childCount)bind(view.getChildAt(i))
+            }
+            r.setOnClickListener{open()}
+            r.setOnLongClickListener{contextMenu(item);true}
+            bind(r.getChildAt(0));bind(r.getChildAt(1))
+        }
         parent.addView(r)
     }
     private fun localRoot()=LibraryItem("local:","","Local videos","localFolder",volume="")
@@ -435,9 +445,20 @@ class MainActivity : AppCompatActivity() {
         panel.addView(button("Done"){closeDialog()},LinearLayout.LayoutParams(-1,dp(40)))
     }
     private fun contextMenu(item:LibraryItem) {
+        if(LocalVideoRules.isLocalFile(item)) {
+            val panel=modal("File actions")
+            panel.addView(text("Reading file information…",12f))
+            val waiting=dialog
+            io.execute {
+                val resolved=LocalMediaInfo.enrich(this,item)
+                runOnUiThread{if(!isDestroyed && !isFinishing && dialog===waiting)showContextMenu(resolved)}
+            }
+        }else showContextMenu(item)
+    }
+    private fun showContextMenu(item:LibraryItem) {
         val panel=modal(item.name)
         fun action(label:String,run:()->Unit){panel.addView(button(label){closeDialog();run()},LinearLayout.LayoutParams(-1,dp(40)))}
-        val local=item.kind.startsWith("local")
+        val local=item.kind.startsWith("local") || LocalVideoRules.isLocalFile(item)
         if(local) {
             action("Rename"){localAction(item,"rename")}
             action("Move"){localAction(item,"move")}
@@ -461,10 +482,11 @@ class MainActivity : AppCompatActivity() {
             else {type=mime;putExtra(Intent.EXTRA_STREAM,android.net.Uri.parse(value));addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 clipData=android.content.ClipData.newRawUri("Shared file",android.net.Uri.parse(value))}
         }
-        startActivity(Intent.createChooser(intent,"Share"))
+        runCatching{startActivity(Intent.createChooser(intent,"Share"))}.onFailure { error->
+            modal("Cannot share file").addView(text(error.message?:"File access is unavailable.",12f))
+        }
     }
     private fun localAction(item:LibraryItem,operation:String) {
-        if(operation=="share" && !item.isFolder){shareUri(item.url,contentResolver.getType(android.net.Uri.parse(item.url))?:"application/octet-stream");return}
         pendingObject=item;pendingOperation=operation
         if(fileActions.resolve(item,operation !in listOf("copy","share"))==null) {
             val panel=modal("Folder access required")
@@ -516,7 +538,11 @@ class MainActivity : AppCompatActivity() {
                 },if(operation=="copy")72 else 73)
             }
             "share" -> if(item.isFolder)runFileAction(item,{fileActions.shareFolder(item)}){uri->shareUri(requireNotNull(uri).toString(),"application/zip")}
-                else shareUri(requireNotNull(fileActions.resolve(item)).toString(),contentResolver.getType(requireNotNull(fileActions.resolve(item)))?:"application/octet-stream")
+                else {
+                    val uri=requireNotNull(fileActions.resolve(item,false))
+                    val mime=runCatching{contentResolver.getType(uri)}.getOrNull()?:"application/octet-stream"
+                    shareUri(uri.toString(),mime)
+                }
             "delete" -> runFileAction(item,{fileActions.delete(item);null}){updateLocalReferences(item,null,"","delete")}
         }
     }

@@ -175,3 +175,36 @@ This is experimental and needs testing on a physical phone / XR glasses.
 
 MINI PLAYER BACK NAVIGATION (1.10.5)
 Back from feed lists or the web browser returns to Home while the mini window stays active. Back from Home backgrounds NeoXR; it does not expand the full player. Tap the mini picture or Expand to restore full playback.
+
+
+NeoXR 1.10.6-custom · versionCode 38
+
+COMPACT PLAYER CONTROLS
+The global settings gear moves to the upper left and respects the display cutout.
+The battery stays at the upper right, in its own space.
+The shared top transport row now contains: 3D settings, Previous file, Back 10 s,
+Play/Pause, Forward 10 s, Next file, Favorites. The seven cells share one size.
+The timeline sits directly below and uses the full row width. Time labels are below
+the track at the two ends. File path, CC, PIC and quality share a compact footer.
+The old empty favorites area and oversized portrait transport grouping are removed.
+Side buttons, including direct W-/W+/Z-/Z+ controls and W/H/Z stepper groups, share
+the same outer width and height in each orientation. Both columns align at the top.
+Short landscape displays use compact adaptive heights; captions hide in landscape.
+
+LOCAL VIDEO CONTEXT MENUS
+Long-press a local video's icon, name or path in the file browser, Favorites videos
+or History. The menu provides Rename, Move, Copy, Share, Add/Remove favorites,
+File information and Delete. Folder operations remain available as before.
+File information refreshes name, readable MB/GB size, path and available dates from
+the content provider rather than relying only on old history data.
+Local content:// and file:// entries are recognized even when opened outside NeoXR.
+Copy can read available MediaStore / content-provider files directly, then asks
+Android for a destination folder. Rename, Move and Delete require a writable
+document grant. When needed, Android asks the user to select the exact source file.
+Known source paths, display names and known sizes are checked against that selection.
+File grants are also keyed by the original URI so duplicate names do not share access.
+Delete still requires confirmation. Copy never replaces an existing destination name.
+Move deletes the original only after a complete copy and an unchanged-source check.
+A read-only or inaccessible provider may refuse an operation; NeoXR shows the error.
+File information can show unavailable fields when Android does not expose them.
+
