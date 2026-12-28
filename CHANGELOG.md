@@ -1,3 +1,11 @@
+NeoXR 1.10.5-custom · versionCode 37
+
+Fix Back navigation while the mini player is active: feed lists and web browser return to Home, and Back on Home backgrounds the app rather than re-opening the full player. Includes settings on all app pages and the experimental mini player from 1.10.4.
+
+Validation: APK build, 105 unit tests and Android lint (0 errors). No physical-device testing performed.
+
+---
+
 ## NeoXR Enhanced 1.10.4-custom
 
 ### Settings from every app page

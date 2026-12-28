@@ -1270,7 +1270,7 @@ class MainActivity : AppCompatActivity() {
             if(settingsOpen || dialog==null)finish()else settings()
             return
         }
-        when {batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen ->{closeDialog();settings()};dialog!=null ->closeDialog();browsing ->if(location?.url.isNullOrEmpty())home()else goBack();else->super.onBackPressed()}
+        when {batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen ->{closeDialog();settings()};dialog!=null ->closeDialog();browsing ->if(location?.url.isNullOrEmpty())home()else goBack();MiniPlayer.minimized->moveTaskToBack(true);else->super.onBackPressed()}
     }
     override fun onDestroy(){batteryHandler.removeCallbacks(downloadTick);batteryHandler.removeCallbacks(batteryTick);generation++;playbackRequest++;lan?.stop();io.shutdownNow();super.onDestroy()}
 }

@@ -81,7 +81,7 @@ class VideoListActivity : AppCompatActivity() {
         browse.setOnClickListener {
             panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        wrap.findViewById<TextView>(R.id.btnClose).setOnClickListener { finish() }
+        wrap.findViewById<TextView>(R.id.btnClose).setOnClickListener { if(!MiniPlayer.backToHome(this))finish() }
         wrap.findViewById<EditText>(R.id.search).addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable) {
                 query = s.toString().trim()
@@ -138,6 +138,9 @@ class VideoListActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (Glasses.find(this) != null) phoneWrap?.sbs = false
+    }
+    @Suppress("DEPRECATION") override fun onBackPressed() {
+        if(!MiniPlayer.backToHome(this))super.onBackPressed()
     }
 
     /** Current scene, narrowed by search + filters and ordered by the chosen sort. */

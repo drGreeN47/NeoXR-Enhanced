@@ -171,3 +171,7 @@ Outside NeoXR, playback follows the separate Background playback option. The min
 window does not draw over other apps and needs no system overlay permission.
 This is experimental and needs testing on a physical phone / XR glasses.
 
+
+
+MINI PLAYER BACK NAVIGATION (1.10.5)
+Back from feed lists or the web browser returns to Home while the mini window stays active. Back from Home backgrounds NeoXR; it does not expand the full player. Tap the mini picture or Expand to restore full playback.

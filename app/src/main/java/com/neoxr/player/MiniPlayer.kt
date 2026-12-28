@@ -55,6 +55,13 @@ object MiniPlayer {
     fun pause(activity:Activity){if(host?.activity===activity)detach()}
     fun appHidden(){handler.removeCallbacks(hidden);handler.postDelayed(hidden,500)}
     fun userPaused(){resumeAfterHidden=false}
+    fun backToHome(activity:Activity):Boolean {
+        if(!minimized)return false
+        activity.startActivity(Intent(activity,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        activity.finish()
+        return true
+    }
     fun stopped(){minimized=false;settingsHold=false;resumeAfterHidden=false;handler.removeCallbacks(hidden);detach();renderer.clear()}
     fun expand(activity:Activity){BackgroundPlayback.entry?.let{activity.startActivity(Intent(it.reopen))}}
     private fun detach(){host?.close();host=null}

@@ -225,7 +225,7 @@ class WebViewActivity : Activity() {
             // ✕ first: the strip scrolls sideways and the close button must never be
             // the one pushed off the phone screen
             setContentView(GlassesOut.controller(this, out, listOf(
-                GlassesOut.stripButton(this, "✕") { finish() },
+                GlassesOut.stripButton(this, "✕") { if(!MiniPlayer.backToHome(this))finish() },
                 ctrlVr!!, ctrlView,
                 GlassesOut.stripButton(this, "−") { stepZoom(-1) }, // page scale
                 GlassesOut.stripButton(this, "+") { stepZoom(+1) }
@@ -285,7 +285,7 @@ class WebViewActivity : Activity() {
             )
             addView(btnVr)
             addView(btnUa)
-            addView(bar("✕") { finish() }) // corner: back to the site list
+            addView(bar("✕") { if(!MiniPlayer.backToHome(this@WebViewActivity))finish() }) // corner: back to the site list
             addView(PageSettings.icon(this@WebViewActivity))
         }
         frame.addView(rightBar)
@@ -356,7 +356,8 @@ class WebViewActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (web.canGoBack()) web.goBack()
+        else if(!MiniPlayer.backToHome(this)) @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     override fun onDestroy() {
