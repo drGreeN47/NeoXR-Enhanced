@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
     <LinearLayout android:id="@+id/controlsBar" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_gravity="bottom" android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
-        android:layout_marginBottom="8dp" android:background="@drawable/bg_input" android:orientation="vertical"
+        android:layout_gravity="bottom" android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+        android:layout_marginBottom="8dp" android:background="@null" android:orientation="vertical"
         android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:visibility="gone">
     <FrameLayout android:id="@+id/rowTop" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
     <!-- Previous / Next are inserted beside the seek buttons at runtime. Seven equal cells. -->
     <LinearLayout android:id="@+id/rowMain" android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <Button android:id="@+id/btn3d" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@drawable/bg_input" android:text="3D" android:textColor="?attr/xrOnSurface" android:textSize="12sp" android:textAllCaps="false" android:stateListAnimator="@null" android:contentDescription="3D settings" />
-        <TextView android:id="@+id/btnRw" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@drawable/bg_input" android:text="◄◄" android:textColor="?attr/xrOnSurfaceVariant" android:textSize="20sp" />
-        <TextView android:id="@+id/btnPlay" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@drawable/bg_input" android:text="►" android:textColor="?attr/xrOnSurface" android:textSize="20sp" />
-        <TextView android:id="@+id/btnFf" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@drawable/bg_input" android:text="►►" android:textColor="?attr/xrOnSurfaceVariant" android:textSize="20sp" />
+        <Button android:id="@+id/btn3d" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@null" android:text="3D" android:textColor="?attr/xrOnSurface" android:textSize="12sp" android:textAllCaps="false" android:stateListAnimator="@null" android:contentDescription="3D settings" />
+        <TextView android:id="@+id/btnRw" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@null" android:text="◄◄" android:textColor="?attr/xrOnSurfaceVariant" android:textSize="20sp" />
+        <TextView android:id="@+id/btnPlay" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@null" android:text="►" android:textColor="?attr/xrOnSurface" android:textSize="20sp" />
+        <TextView android:id="@+id/btnFf" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:gravity="center" android:padding="2dp" android:minWidth="0dp" android:minHeight="44dp" android:background="@null" android:text="►►" android:textColor="?attr/xrOnSurfaceVariant" android:textSize="20sp" />
         <FrameLayout android:id="@+id/playbackFavoriteContainer" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" />
     </LinearLayout>
     <SeekBar android:id="@+id/seek" android:layout_width="match_parent" android:layout_height="24dp"
@@ -26,7 +26,6 @@
             android:gravity="center_vertical" android:paddingStart="2dp" android:paddingEnd="4dp" android:singleLine="true"
             android:ellipsize="marquee" android:marqueeRepeatLimit="marquee_forever" android:scrollHorizontally="true"
             android:textColor="?attr/xrOnSurfaceVariant" android:textSize="11sp" />
-        <TextView android:id="@+id/btnTracks" android:layout_width="40dp" android:layout_height="match_parent" android:gravity="center" android:text="CC" android:textColor="?attr/xrPrimary" android:textSize="12sp" android:visibility="gone" />
         <TextView android:id="@+id/btnPicture" android:layout_width="40dp" android:layout_height="match_parent" android:gravity="center" android:text="PIC" android:textColor="?attr/xrPrimary" android:textSize="12sp" />
         <TextView android:id="@+id/btnQuality" android:layout_width="44dp" android:layout_height="match_parent" android:gravity="center" android:fontFamily="monospace" android:text="…" android:textColor="?attr/xrPrimary" android:textSize="11sp" />
     </LinearLayout>

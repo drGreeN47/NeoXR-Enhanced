@@ -85,13 +85,6 @@ class MainActivity : AppCompatActivity() {
     private fun line(parent: LinearLayout) { parent.addView(View(this).apply {
         setBackgroundColor(uiColor(R.color.surface_stroke))
     },LinearLayout.LayoutParams(-1,dp(1)).apply { topMargin=dp(12); bottomMargin=dp(10) }) }
-    private fun heading(parent: LinearLayout, title: String, clear: (() -> Unit)? = null) {
-        line(parent)
-        parent.addView(row().apply {
-            addView(text(title,15f).apply { setTypeface(typeface,android.graphics.Typeface.BOLD) },LinearLayout.LayoutParams(0,dp(36),1f))
-            clear?.let { addView(icon("close","Clear history") { it() }) }
-        })
-    }
     private fun sites(): List<String> = runCatching { val a=JSONArray(prefs.getString("sites","[]")); List(a.length()){a.getString(it)} }.getOrDefault(emptyList())
     private fun saveSites(values: List<String>) { prefs.edit().putString("sites",JSONArray(values).toString()).apply(); renderHome() }
     private fun display(url: String) = if(Smb.isSmb(url)) "smb://"+Smb.display(url) else url
@@ -118,8 +111,8 @@ class MainActivity : AppCompatActivity() {
         else if(intent.getBooleanExtra("openBatterySettings",false)){intent.removeExtra("openBatterySettings");batteryPage()}
         else if(savedInstanceState?.getBoolean("subtitlesPageOpen",false)==true)subtitlesPage()
         else if(savedInstanceState?.getBoolean("audioOutputPageOpen",false)==true)audioOutputPage()
-        else if(reopenSettings || settingsOnly)settings()
-        if(savedInstanceState?.getBoolean("downloadPageOpen",false)==true || intent.getBooleanExtra("showDownload",false)) {
+        else if(reopenSettings || settingsOnly)settings(savedInstanceState?.getString("section")?:"Settings")
+        if((!settingsOpen && savedInstanceState?.getBoolean("downloadPageOpen",false)==true) || intent.getBooleanExtra("showDownload",false)) {
             intent.removeExtra("showDownload");showDownload()
         }
         else savedInstanceState?.getString("location")?.let { serialized ->
@@ -133,6 +126,7 @@ class MainActivity : AppCompatActivity() {
         out.putBoolean("subtitlesPageOpen",subtitlesPageOpen)
         out.putBoolean("downloadPageOpen",downloadPageOpen)
         out.putBoolean("settingsOpen",settingsOpen)
+        out.putString("section",section)
         out.putInt("settingsScroll",settingsScroll?.scrollY?:restoredSettingsScroll)
         pendingObject?.let{out.putString("pendingObject",it.json().toString())};out.putString("pendingOperation",pendingOperation)
         if(browsing) location?.let { out.putString("location",it.json().toString()) }
@@ -148,11 +142,54 @@ class MainActivity : AppCompatActivity() {
             if(!browsing)renderHome() else if(!loading)renderBrowser()
         }
     }
+    internal val navigationReserve get() = dp(56)
+    private val restoreImmersive = Runnable { fullscreenOverCutout() }
+
+    // Match the legacy immersive flags used by fullscreenOverCutout; keep layout stable.
+    @Suppress("DEPRECATION")
+    private fun revealNavigation() {
+        val decor = window.decorView
+        decor.systemUiVisibility = decor.systemUiVisibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION.inv()
+        decor.removeCallbacks(restoreImmersive)
+        decor.postDelayed(restoreImmersive, 4000L)
+    }
+
+    private var historyLimit=12
+    private val positions by lazy { PlaybackPositions.open(this) }
+    private var homeScroll:ScrollView?=null
+    private fun homeOrder()=HomeSections.order(prefs.getString("sectionOrder",null))
+    private fun spacing(h:Int=-2, gap:Int=6)=LinearLayout.LayoutParams(-1,if(h<0) h else dp(h)).apply{topMargin=dp(gap)}
+    private fun card(view:View) { view.setUiBackground(R.drawable.bg_input);view.setPadding(dp(9),dp(7),dp(9),dp(7)) }
+    private fun bold(label:String,size:Float=14f)=text(label,size).apply{setTypeface(typeface,android.graphics.Typeface.BOLD)}
+    private fun flatIcon(kind:String,label:String,action:()->Unit)=icon(kind,label,kind=="star",action).apply{
+        background=null
+        if(kind=="star") tintOverride=0xffffc44d.toInt()
+    }
     private fun renderHome() {
         if(!::root.isInitialized) return
         val home=column().apply { setPadding(dp(16),dp(12),dp(16),0); setBackgroundColor(uiColor(R.color.backdrop)) }
-        root.removeAllViews(); root.addView(home,FrameLayout.LayoutParams(-1,-1))
+        root.removeAllViews()
+        // Reserve real space outside the scroll viewport, even while the list is flinging.
+        root.addView(home, FrameLayout.LayoutParams(-1,-1).apply { bottomMargin = navigationReserve })
+        val navigationStrip = object : View(this) {
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                // Capture the entire gesture, including a swipe that ends over a video.
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) performClick()
+                return true
+            }
+            override fun performClick(): Boolean {
+                super.performClick()
+                revealNavigation()
+                return true
+            }
+        }.apply {
+            isClickable = true
+            isSoundEffectsEnabled = false
+            contentDescription = "Show system navigation"
+        }
+        root.addView(navigationStrip, FrameLayout.LayoutParams(-1,navigationReserve,Gravity.BOTTOM))
         browser=null; dialog=null
+        if(settingsOnly)return
         home.addView(row().apply {
             addView(column().apply {
                 addView(text("NeoXR",19f).apply { setTypeface(typeface,android.graphics.Typeface.BOLD) })
@@ -160,17 +197,155 @@ class MainActivity : AppCompatActivity() {
             },LinearLayout.LayoutParams(0,-2,1f))
             batteryHeader=text(BatteryMonitor.status.percent?.let{"%.0f%%".format(java.util.Locale.ENGLISH,it)}?:"—",10f,true)
             addView(batteryHeader,LinearLayout.LayoutParams(dp(34),-2))
-            addView(icon("folder","Open local files") { navigate(localRoot()) })
+            addView(icon("folder","Open local files") { navigate(localRoot()) }.apply {
+                tintOverride=uiColor(R.color.on_primary)
+                background=android.graphics.drawable.GradientDrawable().apply{setColor(uiColor(R.color.primary))}
+                UiAppearance.apply(this)
+            })
             addView(icon("sbs","Side by side",wrap.sbs) {
                 wrap.sbs=!wrap.sbs; prefs.edit().putBoolean("menuSbs",wrap.sbs).apply(); renderHome()
-            })
-            addView(icon("gear","Settings") { settings() })
+            }.apply{background=null})
+            addView(flatIcon("gear","Settings") { settings() })
         })
         line(home)
-        home.addView(text("Network",15f))
-        home.addView(row().apply {
+        val oldY=homeScroll?.scrollY?:0
+        val scroll=ScrollView(this)
+        homeScroll=scroll
+        val body=column()
+        home.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        scroll.addView(body)
+        val folders=library.list("folder_favorites")
+        val favorites=library.list("video_favorites")
+        val history=library.list("history")
+        val unfinished=history.asSequence().filter { progressFor(it)?.canResume==true }.take(12).toList()
+        val sources=sites()
+        val remember=prefs.getBoolean("rememberSections",true)
+        for(id in homeOrder()) {
+            val count=when(id) {
+                "resume"->unfinished.size
+                "folders"->folders.size
+                "network"->sources.size
+                "favorites"->favorites.size
+                else->history.size
+            }
+            if(count==0 && prefs.getBoolean("hideEmpty",true) && id!="network")continue
+            val key="closed:$id"
+            val content=column()
+            val title=HomeSections.names.getValue(id)
+            val arrow=text("",18f,true).apply{gravity=Gravity.CENTER}
+            fun collapse(value:Boolean) {
+                content.visibility=if(value)View.GONE else View.VISIBLE
+                arrow.text=if(value)"⌄" else "⌃"
+            }
+            collapse(if(remember)prefs.getBoolean(key,id=="network") else id=="network")
+            val header=row().apply {
+                minimumHeight=dp(44)
+                if(id=="network") {
+                    card(this)
+                    addView(UiIcon(context,"network").apply{tintOverride=uiColor(R.color.primary)},LinearLayout.LayoutParams(dp(36),dp(36)))
+                }
+                addView(bold(title,15f),LinearLayout.LayoutParams(0,-2,1f))
+                if(id=="network") {
+                    addView(text(when(count){0->"Add source";1->"1 source";else->"$count sources"},10f,true))
+                    addView(flatIcon("add","Add network source"){collapse(false);if(remember)prefs.edit().putBoolean(key,false).apply();content.findViewWithTag<EditText>("networkInput")?.requestFocus()})
+                }
+                if(id=="history" && count>0)addView(flatIcon("close","Clear history"){historyOptions()})
+                addView(arrow,LinearLayout.LayoutParams(dp(32),dp(36)))
+                setOnClickListener {
+                    val closed=content.visibility==View.VISIBLE
+                    collapse(closed)
+                    if(remember)prefs.edit().putBoolean(key,closed).apply()
+                }
+            }
+            body.addView(header,spacing())
+            body.addView(content)
+            when(id) {
+                "network"->networkRows(content)
+                "folders"->for(pair in folders.chunked(2)) {
+                    val tiles=row()
+                    pair.forEachIndexed { index,item ->
+                        val tile=column()
+                        card(tile)
+                        tile.addView(row().apply {
+                            addView(UiIcon(context,"folder").apply{tintOverride=uiColor(R.color.primary)},LinearLayout.LayoutParams(dp(36),dp(36)))
+                            addView(Space(context),LinearLayout.LayoutParams(0,1,1f))
+                            if(item.kind=="smbFolder")addView(flatIcon("edit","Rename shortcut"){rename(item)})
+                            addView(flatIcon("star","Remove favorite folder"){toggleFavorite(item)})
+                        })
+                        tile.addView(bold(library.alias(item.key,item.name)).apply{maxLines=1})
+                        tile.addView(text(PlaybackPath.address(display(item.url)),10f,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.MIDDLE})
+                        tile.setOnClickListener{navigate(item)}
+                        tile.setOnLongClickListener{contextMenu(item);true}
+                        tiles.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{if(index==0)marginEnd=dp(6)})
+                    }
+                    if(pair.size==1)tiles.addView(Space(this),LinearLayout.LayoutParams(0,1,1f))
+                    content.addView(tiles,spacing())
+                }
+                "resume"-> {
+                    val strip=row()
+                    content.addView(HorizontalScrollView(this).apply{addView(strip);isHorizontalScrollBarEnabled=false})
+                    unfinished.forEach { item ->
+                        strip.addView(videoCard(item,id),LinearLayout.LayoutParams(resources.displayMetrics.widthPixels-dp(32),-2).apply{marginEnd=dp(8)})
+                    }
+                }
+                "favorites"->favorites.forEach{content.addView(videoCard(it,id),spacing())}
+                "history"->{
+                    history.take(historyLimit).forEach{content.addView(videoCard(it,id),spacing())}
+                    if(history.size>historyLimit)content.addView(button("Show more"){historyLimit+=12;renderHome()},spacing(44))
+                }
+            }
+            if(count==0 && id!="network")content.addView(text("No items yet",11f,true))
+        }
+        scroll.post { scroll.scrollTo(0,oldY) }
+    }
+    private fun progressFor(item:LibraryItem)=positions.get(item.url)?:if(item.key!=item.url)positions.get(item.key)else null
+    private fun videoCard(item:LibraryItem,section:String):LinearLayout {
+        val resume=section=="resume"
+        val r=row()
+        card(r)
+        val image=object:androidx.appcompat.widget.AppCompatImageView(this) {
+            private var requested=false
+            override fun onDraw(canvas:android.graphics.Canvas) {
+                super.onDraw(canvas)
+                if(!requested && !settingsOpen && !browsing && (LocalVideoRules.isLocalFile(item)||Smb.isSmb(item.url))) {
+                    requested=true
+                    post { if(isAttachedToWindow && isShown)VideoPreviews.load(applicationContext,item.url,this) else requested=false }
+                }
+            }
+        }.apply{
+            setUiBackground(R.drawable.bg_thumb);clipToOutline=true
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            setImageResource(android.R.drawable.ic_media_play)
+        }
+        r.addView(image,LinearLayout.LayoutParams(dp(96),dp(54)))
+        val info=column()
+        info.addView(bold(item.name,13f))
+        val saved=progressFor(item)
+        if(saved!=null) {
+            if(saved.duration>0)info.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+                max=1000;progress=if(saved.completed)1000 else (saved.position*1000.0/saved.duration).toInt()
+                progressTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            },spacing(6,3))
+            info.addView(text(HomeSections.times(saved),10f,true))
+        }else info.addView(text(PlaybackPath.address(display(item.url)),10f,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.MIDDLE})
+        r.addView(info,LinearLayout.LayoutParams(0,-2,1f).apply{marginStart=dp(10)})
+        if(section=="history")r.addView(flatIcon("minus","Remove from history"){
+            library.write("history",library.list("history").filter{it.key!=item.key});renderHome()
+        })
+        if(section=="favorites")r.addView(flatIcon("star","Remove favorite video"){toggleFavorite(item)})
+        r.setOnClickListener {
+            if(item.launch.isNotEmpty() && (resume || item.folder.isEmpty()))runCatching {
+                startActivity(Intent.parseUri(item.launch,0).setClass(this,PlayerActivity::class.java).putExtra("continueNow",resume))
+            }.onFailure {play(item,autoResume=resume)}
+            else play(item,autoResume=resume)
+        }
+        if(LocalVideoRules.isLocalFile(item)||Smb.isSmb(item.url))r.setOnLongClickListener{contextMenu(item);true}
+        return r
+    }
+    private fun networkRows(body:LinearLayout) {
+        body.addView(row().apply {
             val input=EditText(this@MainActivity).apply {
-                hint="Site URL or smb://server/share"; textSize=11f; setSingleLine()
+                tag="networkInput";hint="Site URL or smb://server/share"; textSize=11f; setSingleLine()
                 setTextColor(uiColor(R.color.on_surface)); setHintTextColor(uiColor(R.color.on_surface_variant))
                 setPadding(dp(12),0,dp(12),0); setUiBackground(R.drawable.bg_input)
                 inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -186,33 +361,12 @@ class MainActivity : AppCompatActivity() {
             addView(icon("folder","Browse SMB servers on local network") { networkBrowser() })
             input.setOnEditorActionListener { _,action,_ -> if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { add(); true } else false }
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
-        val scroll=ScrollView(this).apply { isFillViewport=false }
-        val body=column().apply { setPadding(0,dp(8),0,dp(20)) }
-        home.addView(scroll,LinearLayout.LayoutParams(-1,0,1f)); scroll.addView(body)
         for(url in sites()) {
             val entry=LibraryItem(url,url,sourceName(url),if(Smb.isSmb(url)) "smbFolder" else "site")
             homeItem(body,entry,if(Smb.isSmb(url)) ({ rename(entry) }) else null,"close",{
                 confirm("Remove this source?",{ saveSites(sites().filter { it!=url }) })
             }) { if(Smb.isSmb(url)) navigate(entry) else startActivity(Intent(this,VideoListActivity::class.java).putExtra("url",url)) }
         }
-        heading(body,"Favorites folders")
-        val folders=library.list("folder_favorites")
-        if(folders.isEmpty()) body.addView(text("Open a folder and tap ☆ to add it here.",10f,true))
-        for(item in folders) homeItem(body,item,if(item.kind=="smbFolder") ({rename(item)}) else null,"close",{toggleFavorite(item)}) { navigate(item) }
-        heading(body,"Favorites videos")
-        val videos=library.list("video_favorites")
-        if(videos.isEmpty()) body.addView(text("Tap ☆ beside a video to add it here.",10f,true))
-        for(item in videos) homeItem(body,item,null,"close",{toggleFavorite(item)}) {
-            if(item.folder.isEmpty() && item.launch.isNotEmpty())runCatching {
-                startActivity(Intent.parseUri(item.launch,0).setClass(this,PlayerActivity::class.java))
-            }.onFailure { play(item) }else play(item)
-        }
-        heading(body,"History") { historyOptions() }
-        val history=library.list("history")
-        if(history.isEmpty()) body.addView(text("No playback history yet.",10f,true))
-        for(item in history) homeItem(body,item,null,"minus",{
-            library.write("history",library.list("history").filter { it.key!=item.key }); renderHome()
-        }) { if(item.folder.isNotEmpty()) play(item) else if(item.launch.isNotEmpty()) runCatching { startActivity(Intent.parseUri(item.launch,0).setClass(this,PlayerActivity::class.java)) }.onFailure { play(item) } else play(item) }
     }
     private fun homeItem(parent: LinearLayout,item: LibraryItem,edit:(()->Unit)?,removeIcon:String,remove:()->Unit,open:()->Unit) {
         val r=row().apply { minimumHeight=dp(50) }
@@ -367,7 +521,10 @@ class MainActivity : AppCompatActivity() {
         val keepPosition = if (browser?.tag == location?.key) oldGrid?.firstVisiblePosition ?: 0 else 0
         browser?.let { root.removeView(it) }
         val panel=column().apply { setPadding(dp(12),dp(12),dp(12),0); setBackgroundColor(uiColor(R.color.backdrop)) }
-        browser=panel; panel.tag=location?.key; root.addView(panel,FrameLayout.LayoutParams(-1,-1))
+        browser=panel
+        panel.tag=location?.key
+        panel.isClickable=true // Consume gaps instead of passing taps to history underneath.
+        root.addView(panel,FrameLayout.LayoutParams(-1,-1).apply { bottomMargin=navigationReserve })
         dialog?.bringToFront()
         val current=location ?:localRoot()
         items=BrowserSorting.sort(items,sortMethod,sortDescending,library.list("history"))
@@ -387,29 +544,26 @@ class MainActivity : AppCompatActivity() {
             })
             addView(icon("star","Toggle folder favorite",library.contains(current)) { if(current.url.isNotEmpty()) toggleFavorite(current) }.apply { isEnabled=current.url.isNotEmpty(); alpha=if(isEnabled) 1f else .3f; background=null })
             addView(icon("close","Main menu") { home() })
-            addView(icon("gear","Settings") { settings() })
+            addView(flatIcon("gear","Settings") { settings() })
         })
         panel.addView(text("Sort: "+BrowserSorting.names[sortMethod]+" · "+BrowserSorting.orderName(sortMethod,sortDescending),9f,true).apply{
             setPadding(dp(6),dp(5),dp(6),0)
         })
-        if(loading) panel.addView(text("Loading…",12f,true).apply { setPadding(dp(8),dp(16),0,0) })
-        else if(items.isEmpty()) panel.addView(text("No accessible videos or folders here.",12f,true).apply { setPadding(dp(8),dp(16),0,0) })
         val grid=GridView(this).apply {
             tag="browserItems"
             verticalSpacing=dp(6); horizontalSpacing=dp(6); stretchMode=GridView.STRETCH_COLUMN_WIDTH
             clipToPadding=false; setPadding(0,dp(8),0,dp(8))
             adapter=BrowserAdapter()
         }
-        panel.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
         fun columns() {
             val available=if(grid.width>0) grid.width else resources.displayMetrics.widthPixels-dp(24)
             grid.numColumns=if(gridMode) maxOf(1,available/dp(120f*scale/100)) else 1
         }
         grid.post { columns(); if(keepPosition>0) grid.setSelection(keepPosition) }
-        val footer=row()
-        footer.addView(text("−",14f),LinearLayout.LayoutParams(dp(22),dp(36)))
+        val scaleRow=row()
+        scaleRow.addView(text("−",14f),LinearLayout.LayoutParams(dp(22),dp(36)))
         val zoomLabel=text("$scale%",10f,true)
-        footer.addView(SeekBar(this).apply {
+        scaleRow.addView(SeekBar(this).apply {
             max=110; progress=scale-70; contentDescription="Browser interface scale"
             progressTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
             thumbTintList=progressTintList
@@ -421,8 +575,11 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(view:SeekBar){prefs.edit().putInt("browserScale",scale).apply()}
             })
         },LinearLayout.LayoutParams(0,dp(40),1f))
-        footer.addView(text("+",14f),LinearLayout.LayoutParams(dp(22),dp(36))); footer.addView(zoomLabel)
-        panel.addView(footer)
+        scaleRow.addView(text("+",14f),LinearLayout.LayoutParams(dp(22),dp(36))); scaleRow.addView(zoomLabel)
+        panel.addView(scaleRow)
+        if(loading) panel.addView(text("Loading…",12f,true).apply { setPadding(dp(8),dp(16),0,0) })
+        else if(items.isEmpty()) panel.addView(text("No accessible videos or folders here.",12f,true).apply { setPadding(dp(8),dp(16),0,0) })
+        panel.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
     }
     private fun sortingMenu() {
         val panel=modal("Sort by")
@@ -725,7 +882,7 @@ class MainActivity : AppCompatActivity() {
             return container
         }
     }
-    private fun play(item:LibraryItem, queue:List<LibraryItem> = emptyList()) {
+    private fun play(item:LibraryItem, queue:List<LibraryItem> = emptyList(),autoResume:Boolean=false) {
         val request = ++playbackRequest
         if (queue.isEmpty() && item.folder.isNotEmpty()) {
             wrap.flash("Opening video…")
@@ -736,13 +893,13 @@ class MainActivity : AppCompatActivity() {
                         LibraryItem(url,url,it.name,"smbVideo",item.folder)
                     } else loadLocal().filter { it.folder == item.folder }
                 }.getOrDefault(emptyList())
-                runOnUiThread { if (!isDestroyed && request == playbackRequest) startVideo(item,siblings) }
+                runOnUiThread { if (!isDestroyed && request == playbackRequest) startVideo(item,siblings,autoResume) }
             }
-        } else startVideo(item,queue)
+        } else startVideo(item,queue,autoResume)
     }
-    private fun startVideo(item:LibraryItem, queue:List<LibraryItem>) {
+    private fun startVideo(item:LibraryItem, queue:List<LibraryItem>,autoResume:Boolean=false) {
         val intent=Intent(this,PlayerActivity::class.java).putExtra("displayTitle",item.name)
-            .putExtra("browserFolder",item.folder).putExtra("browserKind",item.kind).putExtra("browserVolume",item.volume)
+            .putExtra("continueNow",autoResume).putExtra("browserFolder",item.folder).putExtra("browserKind",item.kind).putExtra("browserVolume",item.volume)
         if(Smb.isSmb(item.url) || item.url.startsWith("http")) intent.putExtra("stream",item.url)
         else intent.setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse(item.url))
         startActivity(if(queue.isEmpty()) intent else FileQueue.attach(this,intent,queue.map {it.url}))
@@ -765,7 +922,7 @@ class MainActivity : AppCompatActivity() {
         batteryPageOpen=false;batteryPageText=null
         audioOutputPageOpen=false;audioOutputOptions=null;audioOutputSettingButton=null
         subtitlesPageOpen=false
-        if(settingsOpen)restoredSettingsScroll=settingsScroll?.scrollY?:restoredSettingsScroll
+        if(settingsOpen)restoredSettingsScroll=0
         settingsOpen=false;settingsScroll=null
         lan?.stop();lan=null;dialog?.let{root.removeView(it)};dialog=null
     }
@@ -794,20 +951,218 @@ class MainActivity : AppCompatActivity() {
         val panel=modal(message)
         panel.addView(row().apply { addView(button("Cancel"){if(settingsOnly)settings()else closeDialog()});addView(button("Confirm"){closeDialog();action()}) })
     }
-    private fun settings() {
-        val panel=modal("Settings")
-        settingsOpen=true
-        settingsScroll=panel.parent as? ScrollView
-        settingsScroll?.let { scroll ->
-            scroll.viewTreeObserver.addOnPreDrawListener(object:android.view.ViewTreeObserver.OnPreDrawListener {
-                override fun onPreDraw():Boolean {
-                    scroll.viewTreeObserver.removeOnPreDrawListener(this)
-                    scroll.scrollTo(0,restoredSettingsScroll)
-                    return true
-                }
-            })
+    private var section="Settings"
+    private var indexY=0
+    private fun leaveSettings() {
+        if(section!="Settings")settings()
+        else if(settingsOnly)finish()
+        else { closeDialog();if(!browsing)renderHome() }
+    }
+
+    private fun page(title:String):LinearLayout {
+        if(settingsOpen && section=="Settings")indexY=settingsScroll?.scrollY?:0
+        val y=when {
+            !settingsOpen && restoredSettingsScroll>0 -> restoredSettingsScroll
+            title=="Settings" -> indexY
+            title==section -> settingsScroll?.scrollY?:0
+            else -> 0
         }
-        panel.addView(text("Appearance",13f))
+        closeDialog()
+        restoredSettingsScroll=0
+        section=title
+        settingsOpen=true
+        val overlay=column().apply{
+            setBackgroundColor(uiColor(R.color.backdrop))
+            isClickable=true
+            setPadding(dp(14),dp(10),dp(14),0)
+        }
+        val header=row()
+        header.addView(flatIcon("arrow","Back"){leaveSettings()})
+        header.addView(bold(title,19f),LinearLayout.LayoutParams(0,-2,1f))
+        val charge=text(BatteryMonitor.status.percent?.let{"%.0f%%".format(java.util.Locale.ENGLISH,it)}?:"",12f,true)
+        charge.tag="settingsBattery"
+        header.addView(charge)
+        overlay.addView(header,spacing(46,0))
+        line(overlay)
+        val box=column()
+        val scroll=ScrollView(this)
+        scroll.addView(box)
+        settingsScroll=scroll
+        overlay.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(overlay,FrameLayout.LayoutParams(-1,-1).apply{bottomMargin=navigationReserve})
+        dialog=overlay
+        scroll.post { if(settingsScroll===scroll)scroll.scrollTo(0,y) }
+        return box
+    }
+
+    private fun option(panel:LinearLayout,label:String,key:String,default:Boolean=true) {
+        panel.addView(androidx.appcompat.widget.SwitchCompat(this).apply{
+            text=label;textSize=14f;setTextColor(uiColor(R.color.on_surface))
+            isChecked=prefs.getBoolean(key,default)
+            setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(key,checked).apply()}
+        },spacing(48))
+    }
+    private fun category(panel:LinearLayout,label:String) {
+        panel.addView(bold(label.uppercase(java.util.Locale.ROOT),11f).apply {
+            gravity=Gravity.CENTER_VERTICAL;setTextColor(uiColor(R.color.on_surface_variant))
+        },spacing(30,10))
+    }
+    private fun group(panel:LinearLayout)=column().also{
+        it.setUiBackground(R.drawable.bg_input)
+        it.dividerDrawable=android.graphics.drawable.GradientDrawable().apply{setSize(1,1);setColor(uiColor(R.color.surface_stroke))}
+        it.showDividers=LinearLayout.SHOW_DIVIDER_MIDDLE
+        it.dividerPadding=dp(10)
+        panel.addView(it,spacing())
+    }
+    private fun link(parent:LinearLayout,kind:String,label:String,value:String="",action:()->Unit):TextView {
+        val item=row().apply{minimumHeight=dp(52);setOnClickListener{action()}}
+        item.addView(UiIcon(this,kind).apply{tintOverride=uiColor(R.color.primary)},LinearLayout.LayoutParams(dp(46),dp(46)))
+        item.addView(bold(label,14f),LinearLayout.LayoutParams(0,-2,1f))
+        val detail=text(value,11f,true).apply{maxWidth=dp(104);maxLines=1}
+        item.addView(detail)
+        item.addView(text("›",22f,true).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(dp(32),-2))
+        parent.addView(item)
+        return detail
+    }
+    private fun playerAction(panel:LinearLayout,label:String,action:String) {
+        if(!intent.getBooleanExtra("fromPlayer",false))return
+        panel.addView(button(label){
+            setResult(RESULT_OK,Intent().putExtra("playerAction",action));finish()
+        },spacing(46))
+    }
+    private fun settings(target:String="Settings") {
+        when(target) {
+            "Audio output" -> {audioOutputPage();return}
+            "Subtitles" -> {subtitlesPage();return}
+            "Battery" -> {batteryPage();return}
+            "Downloads" -> if(SmbDownloadService.status!=null){showDownload(true);return}
+        }
+        val panel=page(target)
+        when(target) {
+            "Appearance"->appearance(panel)
+            "Home screen"->homeSettings(panel)
+            "Playback"->playbackOptions(panel)
+            "3D & VR"->vrOptions(panel)
+            "Downloads"->panel.addView(text("No active downloads. Long-press an SMB video and choose Download.",14f).apply{maxLines=10})
+            "Quick guide"->panel.addView(text(assets.open("quick-guide.txt").bufferedReader().use{it.readText()},14f).apply{maxLines=Int.MAX_VALUE;setLineSpacing(0f,1.25f)})
+            "About"->{
+                panel.addView(bold("NeoXR "+packageManager.getPackageInfo(packageName,0).versionName,18f))
+                panel.addView(text("Based on NeoXR by NeoXR-app · GPL-3.0",13f,true))
+                for((label,url) in listOf("GitHub" to "https://github.com/drGreeN47/NeoXR-Enhanced","GPL-3.0" to "https://www.gnu.org/licenses/gpl-3.0.html")) {
+                    panel.addView(button(label){runCatching{ startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))) }.onFailure{wrap.flash("Browser unavailable")}},spacing(46))
+                }
+            }
+            else->settingsIndex(panel)
+        }
+        for(i in 0 until panel.childCount) {
+            val child=panel.getChildAt(i)
+            if(child is TextView && child !is Switch && child.text.length>95 && !child.isClickable && target in listOf("Playback","3D & VR")) {
+                val full=child.text
+                child.text="ⓘ  More information"
+                child.setPadding(0,dp(8),0,dp(8))
+                child.setOnClickListener{child.text=if(child.text==full)"ⓘ  More information" else full}
+            }
+        }
+        UiAppearance.apply(panel)
+    }
+    private fun settingsIndex(panel:LinearLayout) {
+        val search=EditText(this).apply {
+            hint="Search settings";textSize=13f;setSingleLine()
+            setTextColor(uiColor(R.color.on_surface));setHintTextColor(uiColor(R.color.on_surface_variant))
+            setUiBackground(R.drawable.bg_input);setPadding(dp(14),0,dp(12),0)
+        }
+        panel.addView(search,spacing(42,0))
+        val list=column()
+        panel.addView(list)
+        fun filter(q:String) {
+            list.removeAllViews()
+            if(intent.getBooleanExtra("fromPlayer",false) && "audio tracks subtitles current video".contains(q,true))
+                playerAction(list,"Audio tracks & subtitles · Current video","tracks")
+            for((name,entries) in HomeSections.settings) {
+                val found=entries.filter{(it.first+" "+it.third).contains(q,true)}
+                if(found.isEmpty())continue
+                category(list,name)
+                val block=group(list)
+                for((label,kind,_) in found) {
+                    val value=when(label) {
+                        "Appearance"->UiTheme.names[prefs.getInt("palette",0).coerceIn(0,UiTheme.names.lastIndex)]
+                        "Audio output"->AudioOutputs.title(AudioOutputs.choice(this))
+                        "Battery"->BatteryMonitor.status.percent?.let{"%.0f%%".format(java.util.Locale.ENGLISH,it)}?:""
+                        else->""
+                    }
+                    val detail=link(block,kind,label,value){
+                        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(search.windowToken,0)
+                        settings(label)
+                    }
+                    if(kind=="speaker")audioOutputSettingButton=detail
+                }
+            }
+            if(list.childCount==0)list.addView(text("No matching settings",14f,true))
+        }
+        search.addTextChangedListener(object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){filter(s.toString().trim())}
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        filter("")
+    }
+    private fun homeSettings(panel:LinearLayout) {
+        category(panel,"Section order")
+        panel.addView(text("Drag the handles to reorder sections.",12f,true))
+        val block=group(panel)
+        val order=homeOrder().toMutableList()
+        fun populate() {
+            block.removeAllViews()
+            order.forEachIndexed { index,id ->
+                val cell=row()
+                cell.addView(UiIcon(this,HomeSections.icons.getValue(id)).apply{tintOverride=uiColor(R.color.primary)},LinearLayout.LayoutParams(dp(42),dp(44)))
+                cell.addView(text(HomeSections.names.getValue(id),14f),LinearLayout.LayoutParams(0,-2,1f))
+                val handle=text("≡",24f,true).apply{gravity=Gravity.CENTER;contentDescription="Move "+HomeSections.names.getValue(id)}
+                cell.addView(handle,LinearLayout.LayoutParams(dp(52),dp(48)))
+                fun move(to:Int) {
+                    if(to!=index) {
+                        order.add(to,order.removeAt(index))
+                        prefs.edit().putString("sectionOrder",order.joinToString(",")).apply()
+                        populate()
+                    }
+                }
+                handle.setOnClickListener{move((index+1)%order.size)}
+                var start=0f
+                handle.setOnTouchListener { v,event->
+                    when(event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN->{start=event.rawY;v.parent.requestDisallowInterceptTouchEvent(true);cell.elevation=dp(6).toFloat();cell.setBackgroundColor(uiColor(R.color.surface_high))}
+                        android.view.MotionEvent.ACTION_MOVE->cell.translationY=(event.rawY-start).coerceIn(-cell.top.toFloat(),(block.height-cell.bottom).toFloat())
+                        android.view.MotionEvent.ACTION_UP,android.view.MotionEvent.ACTION_CANCEL->{
+                            v.parent.requestDisallowInterceptTouchEvent(false)
+                            val delta=java.lang.Math.round(cell.translationY/cell.height.coerceAtLeast(1))
+                            cell.translationY=0f;cell.elevation=0f;cell.background=null
+                            if(event.actionMasked==android.view.MotionEvent.ACTION_UP)move((index+delta).coerceIn(order.indices))
+                        }
+                    }
+                    true
+                }
+                block.addView(cell)
+            }
+        }
+        populate()
+        option(panel,"Hide empty sections","hideEmpty")
+        option(panel,"Remember collapsed sections","rememberSections")
+        category(panel,"Previews")
+        option(panel,"Cache thumbnails","cachePreviews")
+        val cacheButton=button("Clear cache"){}
+        fun size() {io.execute{
+            val bytes=VideoPreviews.bytes(applicationContext)
+            runOnUiThread{cacheButton.text="Clear cache · "+if(bytes==0L)"0 B" else formatFileSize(bytes)}
+        }}
+        size()
+        cacheButton.setOnClickListener {
+            cacheButton.isEnabled=false
+            io.execute{ VideoPreviews.clear(applicationContext);runOnUiThread{cacheButton.text="Clear cache · 0 B";cacheButton.isEnabled=true} }
+        }
+        panel.addView(cacheButton,spacing(44))
+        panel.addView(button("Restore default order"){prefs.edit().remove("sectionOrder").apply();order.clear();order.addAll(homeOrder());populate()},spacing(44))
+    }
+    private fun appearance(panel:LinearLayout) {
         val day=prefs.getBoolean("dayMode",false)
         panel.addView(row().apply {
             for((name,value) in listOf("Day" to true,"Night" to false)) {
@@ -899,13 +1254,11 @@ class MainActivity : AppCompatActivity() {
         updateSaturationPreview(prefs.getInt("saturation",100))
         panel.addView(text("0%: Grayscale · 100%: Vivid color. Preview updates while dragging.",10f,true))
         slider("Corner radius","cornerRadius",CornerRounding.MAX,8," px")
-        panel.addView(Switch(this).apply {
-            text="Remember settings for each file";textSize=12f;setTextColor(uiColor(R.color.on_surface))
-            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
-            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
-            isChecked=prefs.getBoolean("rememberFiles",true)
-            setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("rememberFiles",checked).apply() }
-        },LinearLayout.LayoutParams(-1,dp(54)))
+    }
+    private fun vrOptions(panel:LinearLayout) {
+        playerAction(panel,"Gyroscope & experimental 3D · Current video","stereo")
+        playerAction(panel,"Head / gyro sensitivity · Current video","picture")
+        if(!intent.getBooleanExtra("fromPlayer",false))panel.addView(text("Open Settings during playback to adjust gyro sensitivity, convergence and experimental depth for that video.",12f,true).apply{maxLines=6})
         panel.addView(Switch(this).apply {
             text="Invert vertical touch movement";textSize=12f;setTextColor(uiColor(R.color.on_surface))
             thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
@@ -947,6 +1300,16 @@ class MainActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("batteryOnlyRemote",checked).apply() }
         },LinearLayout.LayoutParams(-1,dp(54)))
         panel.addView(text("With a separate XR display, hiding the main controls leaves a black phone screen with only the battery icon and charge percentage. Tap to show controls again. The display stays on; video continues in the glasses.",11f,true).apply{maxLines=Int.MAX_VALUE})
+    }
+    private fun playbackOptions(panel:LinearLayout) {
+        option(panel,"Automatically resume unfinished videos","autoResume",false)
+        panel.addView(Switch(this).apply {
+            text="Remember settings for each file";textSize=12f;setTextColor(uiColor(R.color.on_surface))
+            thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
+            trackTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.surface_stroke))
+            isChecked=prefs.getBoolean("rememberFiles",true)
+            setOnCheckedChangeListener { _,checked->prefs.edit().putBoolean("rememberFiles",checked).apply() }
+        },LinearLayout.LayoutParams(-1,dp(54)))
         panel.addView(Switch(this).apply {
             text="Background playback";textSize=12f;setTextColor(uiColor(R.color.on_surface))
             thumbTintList=android.content.res.ColorStateList.valueOf(uiColor(R.color.primary))
@@ -966,19 +1329,18 @@ class MainActivity : AppCompatActivity() {
             }
         },LinearLayout.LayoutParams(-1,dp(54)))
         panel.addView(text("Back from a playing video opens a movable mini window over NeoXR pages. Tap the picture or Expand to return; X closes the video completely. With XR glasses, the full video stays in the glasses and a single-eye preview appears on the phone. Experimental; off by default. Disabling closes an active mini player. Background playback separately controls playback outside NeoXR.",11f,true).apply{maxLines=Int.MAX_VALUE})
-        panel.addView(button("Reset settings for all files") {
-            confirm("Reset settings for all files?",{getSharedPreferences("video_settings",MODE_PRIVATE).edit().clear().apply();settings()})
-        })
-        line(panel)
-        audioOutputSettingButton=button("Audio output: "+AudioOutputs.title(AudioOutputs.choice(this))) { audioOutputPage() }
-        panel.addView(audioOutputSettingButton,LinearLayout.LayoutParams(-1,dp(48)))
-        panel.addView(button("Subtitles") {subtitlesPage()},LinearLayout.LayoutParams(-1,dp(44)))
-        if(SmbDownloadService.status!=null)panel.addView(button("Downloads"){showDownload()},LinearLayout.LayoutParams(-1,dp(44)))
-        panel.addView(button("Battery") {batteryPage()},LinearLayout.LayoutParams(-1,dp(40)))
-        panel.addView(button("Quick guide") {
-            val guide=modal("Quick guide")
-            guide.addView(text(assets.open("quick-guide.txt").bufferedReader().use{it.readText()},12f).apply {maxLines=Int.MAX_VALUE;setLineSpacing(0f,1.25f)})
-        })
+        val reset=button("Reset settings for all files") {}
+        panel.addView(reset,spacing(46))
+        reset.setOnClickListener {
+            reset.visibility=View.GONE
+            val confirmRow=row()
+            confirmRow.addView(button("Cancel"){settings("Playback")})
+            confirmRow.addView(button("Confirm reset"){
+                getSharedPreferences("video_settings",MODE_PRIVATE).edit().clear().apply()
+                settings("Playback")
+            })
+            panel.addView(confirmRow)
+        }
     }
     private fun chooseDownload(item:LibraryItem) {
         if(SmbDownloadService.status?.running==true){showDownload();return}
@@ -992,8 +1354,8 @@ class MainActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         },76)
     }
-    private fun showDownload() {
-        val panel=modal("Download")
+    private fun showDownload(inSettings:Boolean=false) {
+        val panel=if(inSettings)page("Downloads") else modal("Download")
         downloadPageOpen=true
         downloadText=text("Starting…",12f).apply{maxLines=Int.MAX_VALUE};panel.addView(downloadText)
         downloadProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
@@ -1008,7 +1370,7 @@ class MainActivity : AppCompatActivity() {
                     .putExtra("displayTitle",state.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }
         };panel.addView(downloadOpen,LinearLayout.LayoutParams(-1,dp(44)))
-        panel.addView(button("Close"){closeDialog()},LinearLayout.LayoutParams(-1,dp(44)))
+        panel.addView(button("Close"){if(settingsOpen)leaveSettings() else closeDialog()},LinearLayout.LayoutParams(-1,dp(44)))
         refreshDownloadUi();batteryHandler.postDelayed(downloadTick,300)
     }
     private fun refreshDownloadUi() {
@@ -1037,8 +1399,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun subtitlesPage() {
-        val panel=modal("Subtitles")
+        val panel=page("Subtitles")
         subtitlesPageOpen=true
+        playerAction(panel,"Choose tracks · Current video","tracks")
         var current=SubtitleDefaults.load(this)
         val preview=text("Subtitle preview",24f).apply {
             gravity=Gravity.CENTER;maxLines=2;setPadding(dp(8),dp(12),dp(8),dp(12))
@@ -1094,20 +1457,18 @@ class MainActivity : AppCompatActivity() {
         refreshColors();updatePreview()
         panel.addView(text("Global changes apply to all videos. Later adjustments in CC override them for that file until global settings change again. Choose a subtitle track in CC during playback. Size, color and background apply to text tracks; bitmap subtitles and text burned into the video cannot be resized with these text settings.",11f,true).apply{maxLines=Int.MAX_VALUE})
         panel.addView(button("Reset subtitle defaults") {SubtitleDefaults.save(this,SubtitleSettings());subtitlesPage()})
-        panel.addView(button("Back to settings"){closeDialog();settings()},LinearLayout.LayoutParams(-1,dp(44)))
     }
 
     private fun audioOutputPage() {
-        val panel=modal("Audio output")
+        val panel=page("Audio output")
         audioOutputPageOpen=true
         audioOutputOptions=column().also{panel.addView(it)}
         panel.addView(text("Select the preferred output for NeoXR videos. Android may override routing. Pair Bluetooth devices in Android settings first. USB audio devices are listed with HDMI / XR glasses.",11f,true).apply{maxLines=Int.MAX_VALUE})
-        panel.addView(button("Back to settings"){closeDialog();settings()},LinearLayout.LayoutParams(-1,dp(44)))
         refreshAudioOutputUi()
     }
     private fun refreshAudioOutputUi() {
         val choice=AudioOutputs.choice(this)
-        audioOutputSettingButton?.text="Audio output: "+AudioOutputs.title(choice)
+        audioOutputSettingButton?.text=AudioOutputs.title(choice)
         val panel=audioOutputOptions?:return
         val outputs=AudioOutputs.endpoints(AudioOutputs.devices(this))
         val selected=AudioOutputPolicy.select(choice,outputs)
@@ -1133,7 +1494,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun batteryPage() {
-        val panel=modal("Battery")
+        val panel=page("Battery")
         batteryPageOpen=true
         batteryAlertSettings(panel)
         line(panel)
@@ -1141,7 +1502,6 @@ class MainActivity : AppCompatActivity() {
         panel.addView(batteryPageText)
         line(panel)
         panel.addView(text("Phone-wide usage includes the display, glasses and other apps. Estimates are approximate and reflect recent observed load. At least 3 minutes are needed; some phones need a 2% battery drop. Measurements pause when NeoXR is in the background.",11f,true).apply{maxLines=Int.MAX_VALUE})
-        panel.addView(button("Back to settings"){closeDialog();settings()},LinearLayout.LayoutParams(-1,dp(40)))
         refreshBatteryUi()
     }
     private fun batteryAlertSettings(panel:LinearLayout) {
@@ -1209,6 +1569,7 @@ class MainActivity : AppCompatActivity() {
         val battery=BatteryMonitor.status
         fun percent(value:Double)=String.format(java.util.Locale.ENGLISH,"%.0f%%",value)
         batteryHeader?.text=battery.percent?.let{percent(it)}?:"—"
+        dialog?.findViewWithTag<TextView>("settingsBattery")?.text=battery.percent?.let{percent(it)}?:""
         if(!batteryPageOpen)return
         fun rate(value:Double)=String.format(java.util.Locale.ENGLISH,"%.1f%% / hour",value)
         fun remaining(value:Long):String {
@@ -1239,7 +1600,10 @@ class MainActivity : AppCompatActivity() {
         }
         batteryPageText?.text=lines.joinToString("\n")
     }
-    override fun onPause(){audioOutputMonitor.stop();batteryHandler.removeCallbacks(downloadTick);batteryHandler.removeCallbacks(batteryTick);super.onPause()}
+    override fun onPause(){
+        window.decorView.removeCallbacks(restoreImmersive)
+        fullscreenOverCutout()
+        audioOutputMonitor.stop();batteryHandler.removeCallbacks(downloadTick);batteryHandler.removeCallbacks(batteryTick);super.onPause()}
 
     private fun historyOptions() {
         val panel=modal("Clear history")
@@ -1292,8 +1656,9 @@ class MainActivity : AppCompatActivity() {
         else {home();wrap.flash("Video access is required to browse local folders.")}
     }
     @Suppress("DEPRECATION") override fun onBackPressed() {
+        if(settingsOpen){leaveSettings();return}
         if(settingsOnly) {
-            if(settingsOpen || dialog==null)finish()else settings()
+            if(dialog==null)finish()else settings()
             return
         }
         when {batteryPageOpen || audioOutputPageOpen || subtitlesPageOpen ->{closeDialog();settings()};dialog!=null ->closeDialog();browsing ->if(location?.url.isNullOrEmpty())home()else goBack();MiniPlayer.minimized->moveTaskToBack(true);else->super.onBackPressed()}

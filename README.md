@@ -1,4 +1,4 @@
-# NeoXR Enhanced 1.10.6
+# NeoXR Enhanced 1.12.0
 
 See [CUSTOM-CHANGES.txt](CUSTOM-CHANGES.txt) for the current custom features, build details and validation. The upstream documentation follows.
 

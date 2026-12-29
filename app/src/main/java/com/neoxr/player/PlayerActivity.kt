@@ -140,7 +140,7 @@ class PlayerActivity : Activity(), SensorEventListener {
     // (PGS, VobSub) which have no text at all, and it renders both kinds.
     private var subtitleView: androidx.media3.ui.SubtitleView? = null // phone-side
     private var glassesSubs: androidx.media3.ui.SubtitleView? = null  // on the glasses
-    private var btnTracks: TextView? = null
+    private var settingsAction: String? = null
     private var audioDisabled = false // set after an undecodable audio track
     // Subtitle size in sp. The glasses squeeze each half horizontally, so text that
     // looks fine on a phone reads tiny there — hence a large default and a control.
@@ -188,6 +188,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         leftPanel.visibility = View.GONE
         rightPanel.visibility = View.GONE
         fileButtons.visibility = View.GONE
+        positionPhoneHeader()
         btnScreen?.visibility = View.GONE
         settingsGear?.visibility=View.GONE
         findViewById<View>(R.id.eyePanel)?.visibility = View.GONE
@@ -228,8 +229,9 @@ class PlayerActivity : Activity(), SensorEventListener {
     private var wValue: TextView? = null
     private var zValue: TextView? = null
     private var hValue: TextView? = null
-    private var wRow: LinearLayout? = null // W stepper row (portrait only)
-    private var hRow: LinearLayout? = null // H stepper row (portrait only)
+    private lateinit var formats: LinearLayout
+    private lateinit var geometry: LinearLayout
+    private val directAdjustments = mutableListOf<TextView>()
     private val stepperRows = mutableListOf<LinearLayout>() // resized on rotation
     // No full auto-centering on the first sensor sample: recenter() also zeroes PITCH,
     // which would capture whatever pose the phone happens to be in at launch. Laying
@@ -446,6 +448,10 @@ class PlayerActivity : Activity(), SensorEventListener {
             val drawable = SeekTenDrawable(forward, uiColor(R.color.primary), seekIconSize)
             drawable.setBounds(0,0,seekIconSize,seekIconSize)
             view.setCompoundDrawables(drawable,null,null,null)
+            view.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val pad = ((v.width-seekIconSize)/2).coerceAtLeast(0)
+                if(v.paddingLeft!=pad) v.setPadding(pad,0,0,0)
+            }
         }
         btnRw.setOnLongClickListener { seekBy(-60_000); true }
         btnFf.setOnLongClickListener { seekBy(+300_000); true }
@@ -459,13 +465,6 @@ class PlayerActivity : Activity(), SensorEventListener {
 
         subtitleView = sbsOverlay.findViewById<androidx.media3.ui.SubtitleView>(R.id.subtitleText)
             .apply { styleSubtitles(this); visibility = View.VISIBLE }
-        btnTracks = sbsOverlay.findViewById<TextView>(R.id.btnTracks).apply {
-            setOnClickListener {
-                if (trackScroll.visibility == View.VISIBLE) trackScroll.visibility = View.GONE
-                else { qualityList.visibility = View.GONE; buildTrackMenu() }
-                showControls()
-            }
-        }
         sbsOverlay.findViewById<TextView>(R.id.btnPicture).setOnClickListener {
             if (trackScroll.visibility == View.VISIBLE && popupIsPicture) {
                 trackScroll.visibility = View.GONE
@@ -488,7 +487,21 @@ class PlayerActivity : Activity(), SensorEventListener {
         val eyePanel = sbsOverlay.findViewById<View>(R.id.eyePanel)
         buildExperimentalStereoPanel()
         btn3d = sbsOverlay.findViewById(R.id.btn3d)
-        btn3d.setUiBackground(R.drawable.bg_input)
+        btn3d.background = null
+        controlsBar.background = panelBackground()
+        btnPlay.setTextColor(uiColor(R.color.on_primary))
+        btnPlay.background = object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = uiColor(R.color.primary)
+            }
+            override fun draw(canvas: android.graphics.Canvas) {
+                canvas.drawCircle(bounds.exactCenterX(),bounds.exactCenterY(),minOf(bounds.width(),bounds.height())*0.44f,paint)
+            }
+            override fun setAlpha(alpha:Int) { paint.alpha=alpha }
+            override fun setColorFilter(filter:android.graphics.ColorFilter?) { paint.colorFilter=filter }
+            @Deprecated("Deprecated in Android")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
         val gearSize=(16*resources.displayMetrics.density).toInt()
         val gear=SettingsGearDrawable(uiColor(R.color.primary),gearSize).apply{setBounds(0,0,gearSize,gearSize)}
         btn3d.setCompoundDrawables(gear,null,null,null)
@@ -1085,7 +1098,9 @@ class PlayerActivity : Activity(), SensorEventListener {
         if(ongoing!=null){resumeChoiceMade=true;historyRecorded=true}
         if(!resumeChoiceMade) {
             val saved=positions.get(playbackIdentity) ?: positions.get(url)
-            if(saved?.canResume==true) {
+            val resumeNow=intent.getBooleanExtra("continueNow",false) ||
+                getSharedPreferences("neoxr",MODE_PRIVATE).getBoolean("autoResume",false)
+            if(saved?.canResume==true && !resumeNow) {
                 if(!resumeChoicePending) {
                     resumeChoicePending=true
                     showResumeChoice(saved)
@@ -1093,7 +1108,7 @@ class PlayerActivity : Activity(), SensorEventListener {
                 return
             }
             resumeChoiceMade=true
-            resumePos=0
+            resumePos=if(saved?.canResume==true && resumeNow)saved.position else 0L
         }
         videoSurface = Surface(st)
         if(ongoing==null)BackgroundPlayback.stop(this)
@@ -1196,12 +1211,6 @@ class PlayerActivity : Activity(), SensorEventListener {
 
                 override fun onTracksChanged(tracks: Tracks) {
                     restoreTrackChoices(tracks)
-                    // the CC button only earns its place when there is a choice:
-                    // more than one audio track, or any subtitles at all
-                    val audio = tracks.groups.count { it.type == C.TRACK_TYPE_AUDIO }
-                    val text = tracks.groups.count { it.type == C.TRACK_TYPE_TEXT }
-                    btnTracks?.visibility =
-                        if (audio > 1 || text > 0) View.VISIBLE else View.GONE
                     // feed sources win: they are separate URLs, not manifest variants
                     if (sources.isNotEmpty()) return
                     trackHeights = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
@@ -1248,74 +1257,49 @@ class PlayerActivity : Activity(), SensorEventListener {
         for ((l, b) in layoutBtns) mark(b, l == layout)
     }
 
-    /** Active format button wears the brand beam on its edge, same as the list rows. */
-    private fun mark(b: TextView, on: Boolean) {
-        b.setUiBackground(if (on) R.drawable.bg_row_active else R.drawable.bg_input)
-        b.setTextColor(uiColor(if (on) R.color.on_surface else R.color.on_surface_variant))
+    private fun panelBackground() = android.graphics.drawable.GradientDrawable().apply {
+        setColor(android.graphics.Color.argb(222,0,0,0) or (uiColor(R.color.surface_container) and 0xffffff))
+        setStroke(1, (uiColor(R.color.on_surface) and 0xffffff) or 0x44000000)
     }
 
-    /**
-     * Format buttons: two columns at the layout edges INSIDE the SBS overlay, so the
-     * glasses show them to both eyes (drawn twice, like the control bar); anything
-     * placed outside the overlay is invisible in stereo. One direct button per mode,
-     * no cycling. Raised above the bottom bar so playback controls and the quality
-     * list stay reachable.
-     */
+    private fun mark(b: TextView, on: Boolean) {
+        b.isSelected = on
+        b.background = if (on) android.graphics.drawable.GradientDrawable().apply {
+            setColor((uiColor(R.color.primary) and 0xffffff) or 0x53000000)
+            cornerRadius = getSharedPreferences("neoxr", MODE_PRIVATE).getInt("cornerRadius",8).toFloat()
+        } else null
+        b.setTextColor(uiColor(R.color.on_surface))
+    }
+
     private fun buildSidePanels() {
         val d = resources.displayMetrics.density
-        // remote mode has the whole phone screen to itself — roomier cells, column
-        // captions, medium type. The SBS-overlay path keeps the tight 36dp budget
-        // (7 rows must clear the bar on a ~360dp-tall landscape screen).
-        val remote = glassesDisplay != null
-        fun column(gravity: Int, caption: String) = LinearLayout(this).apply {
+        fun group() = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // bottom-anchored, both columns aligned just above the bar. NOT
-            // CENTER_VERTICAL: FrameLayout shifts a centered child up by the FULL
-            // bottomMargin (not half of it), which threw the columns off the top.
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                gravity or Gravity.BOTTOM
-            ).apply {
-                marginStart = ((if (remote) 14 else 8) * d).toInt()
-                marginEnd = ((if (remote) 14 else 8) * d).toInt()
-                bottomMargin = (92 * d).toInt() // bar is ~60dp deep incl. its margin
+            background = panelBackground()
+            val pad = (4*d).toInt()
+            setPadding(pad,pad,pad,pad)
+            dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
+                setSize(1,1)
+                setColor((uiColor(R.color.on_surface) and 0xffffff) or 0x42000000)
             }
-            if (remote) {
-                addView(TextView(this@PlayerActivity).apply {
-                    text = caption
-                    textSize = 9f
-                    typeface = android.graphics.Typeface.MONOSPACE
-                    letterSpacing = 0.22f
-                    // setGravity: the column() parameter `gravity` shadows the property
-                    setGravity(Gravity.CENTER)
-                    setTextColor(uiColor(R.color.on_surface_variant))
-                }, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (6 * d).toInt() })
-            }
+            showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+            dividerPadding = (6*d).toInt()
+        }
+        fun column(view:LinearLayout, edge:Int) = view.apply {
+            layoutParams = FrameLayout.LayoutParams(-2,-2,edge or Gravity.BOTTOM)
             visibility = View.GONE
             sbsOverlay.addView(this)
         }
         fun button(parent: LinearLayout, label: String, onClick: () -> Unit) =
             TextView(this).apply {
                 text = label
-                textSize = if (remote) 14f else 12f
-                if (remote) typeface = android.graphics.Typeface.create(
-                    "sans-serif-medium", android.graphics.Typeface.NORMAL
-                )
                 gravity = Gravity.CENTER
                 setTextColor(uiColor(R.color.on_surface))
-                setUiBackground(R.drawable.bg_input)
-                layoutParams = LinearLayout.LayoutParams(
-                    ((if (remote) 100 else 84) * d).toInt(),
-                    ((if (remote) 44 else 36) * d).toInt()
-                ).apply { topMargin = ((if (remote) 4 else 3) * d).toInt() }
                 setOnClickListener { onClick() }
-                parent.addView(this)
+                parent.addView(this,LinearLayout.LayoutParams(-1,-2))
             }
 
-        leftPanel = column(Gravity.START, "SCREEN")
+        leftPanel = column(group(),Gravity.START)
         button(leftPanel, "Reset") { resetVideoSettings() }
         btnSingle = button(leftPanel, "Single") { toggleSingle() }
         for ((angle, label) in listOf(0 to "Flat", 90 to "Wide", 180 to "180°", 360 to "360°")) {
@@ -1325,42 +1309,28 @@ class PlayerActivity : Activity(), SensorEventListener {
                 showControls()
             }
         }
-        // Head tracking needs the glasses anyway, so this row only exists in remote
-        // mode — the phone-SBS overlay keeps its 4-row budget. It sits under its own
-        // caption: testers kept reading it as a fifth projection mode and never
-        // found the feature.
-        if (glassesDisplay != null) {
-            // compact caption: the landscape column budget is tight (5 rows must
-            // clear the bar on a ~353dp screen), so this adds ~15dp, not ~26dp
-            leftPanel.addView(TextView(this).apply {
-                text = "LOOK"
-                textSize = 8f
-                typeface = android.graphics.Typeface.MONOSPACE
-                letterSpacing = 0.22f
-                setGravity(Gravity.CENTER)
-                setTextColor(uiColor(R.color.on_surface_variant))
-            }, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (5 * d).toInt() })
-            btnHead = button(leftPanel, "Head") { toggleHead() }
-        }
-        rightPanel = column(Gravity.END, "LAYOUT")
+        if (glassesDisplay != null) btnHead = button(leftPanel, "Head") { toggleHead() }
+        val picture = sbsOverlay.findViewById<TextView>(R.id.btnPicture)
+        (picture.parent as android.view.ViewGroup).removeView(picture)
+        picture.setTextColor(uiColor(R.color.on_surface))
+        leftPanel.addView(picture,LinearLayout.LayoutParams(-1,-2))
+        rightPanel = column(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL },Gravity.END)
+        formats = group()
+        geometry = group()
+        rightPanel.addView(formats,LinearLayout.LayoutParams(-1,-2))
+        rightPanel.addView(geometry,LinearLayout.LayoutParams(-1,-2))
         for ((layout, label) in listOf("off" to "2D", "sbs" to "SBS", "tb" to "OU")) {
-            layoutBtns[layout] = button(rightPanel, label) {
+            layoutBtns[layout] = button(formats, label) {
                 formatAuto = false
                 setFormat(screenAngle, layout)
                 showControls()
             }
         }
-        if (remote) {
-            // steppers instead of four stacked buttons: [−  W 100  +] with a live
-            // mono value. Cuts the right column to 5 rows — the same count as the
-            // left one, so the SCREEN/LAYOUT captions align and the column fits the
-            // ~353dp landscape height (7 rows of 48dp overflow it).
+        // Use paired controls with a live value when the screen is short.
+        run {
             fun stepper(prefix: String, step: (Int) -> Unit): TextView {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    setUiBackground(R.drawable.bg_input)
                 }
                 fun side(label: String, delta: Int) = TextView(this).apply {
                     text = label
@@ -1384,7 +1354,7 @@ class PlayerActivity : Activity(), SensorEventListener {
                     ))
                 }
                 side("+", +1)
-                rightPanel.addView(row, LinearLayout.LayoutParams(
+                geometry.addView(row, LinearLayout.LayoutParams(
                     (124 * d).toInt(), (44 * d).toInt()
                 ).apply { topMargin = (4 * d).toInt() })
                 stepperRows.add(row)
@@ -1394,14 +1364,13 @@ class PlayerActivity : Activity(), SensorEventListener {
             wValue = stepper("W") { adjustWidth(it * 5) }
             hValue = stepper("H") { adjustHeight(it * 5) }
             zValue = stepper("Z") { adjustZoom(it * 10) }
-            wRow = stepperRows[stepperRows.size - 3]
-            hRow = stepperRows[stepperRows.size - 2]
-        } else {
-            button(rightPanel, "W−") { adjustWidth(-5) }
-            button(rightPanel, "W+") { adjustWidth(+5) }
-            button(rightPanel, "Z−") { adjustZoom(-10) }
-            button(rightPanel, "Z+") { adjustZoom(+10) }
         }
+        directAdjustments += button(geometry, "W−") { adjustWidth(-5) }
+        directAdjustments += button(geometry, "W+") { adjustWidth(5) }
+        directAdjustments += button(geometry, "H−") { adjustHeight(-5) }
+        directAdjustments += button(geometry, "H+") { adjustHeight(5) }
+        directAdjustments += button(geometry, "Z−") { adjustZoom(-10) }
+        directAdjustments += button(geometry, "Z+") { adjustZoom(10) }
 
         // Close stays at the top; file navigation belongs with the transport controls.
         fileButtons = LinearLayout(this).apply {
@@ -1428,7 +1397,7 @@ class PlayerActivity : Activity(), SensorEventListener {
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setTextColor(uiColor(R.color.on_surface_variant))
-                setUiBackground(R.drawable.bg_input)
+                background = null
                 isEnabled = enabled
                 alpha = if (enabled) 1f else 0.3f
                 if(parent!==fileButtons) {
@@ -1455,6 +1424,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         }
         updateBatteryBadge()
         settingsGear=PageSettings.icon(this).apply {
+            background=null
             layoutParams=FrameLayout.LayoutParams((40*d).toInt(),(40*d).toInt(),Gravity.TOP or Gravity.START).apply{
                 topMargin=(4*d).toInt();marginStart=(8*d).toInt()
             }
@@ -1473,7 +1443,7 @@ class PlayerActivity : Activity(), SensorEventListener {
                 setUiBackground(R.drawable.bg_input)
                 layoutParams = FrameLayout.LayoutParams(
                     (72 * d).toInt(), (36 * d).toInt(), Gravity.TOP or Gravity.START
-                ).apply { topMargin = (8 * d).toInt(); marginStart = (12 * d).toInt() }
+                ).apply { topMargin = phoneTopInset()+(6*d).toInt(); marginStart = (50*d).toInt() }
                 visibility = View.GONE
                 setOnClickListener { Glasses.cycle(this@PlayerActivity)?.let { recreate() } }
                 sbsOverlay.addView(this)
@@ -1498,7 +1468,12 @@ class PlayerActivity : Activity(), SensorEventListener {
         val left=if(android.os.Build.VERSION.SDK_INT>=28)sbsOverlay.rootWindowInsets?.displayCutout?.safeInsetLeft?:0 else 0
         batteryBadge?.let { badge ->
             (badge.layoutParams as FrameLayout.LayoutParams).apply {
-                gravity=Gravity.TOP or Gravity.END;topMargin=top+(8*d).toInt();marginEnd=right+(12*d).toInt()
+                gravity=Gravity.TOP or Gravity.END; height=(40*d).toInt()
+                topMargin=top+(4*d).toInt()
+                val reserve=if(fileButtons.visibility==View.VISIBLE) {
+                    if(minimizeButton?.visibility==View.VISIBLE) 88 else 48
+                } else 12
+                marginEnd=right+(reserve*d).toInt()
             }
             badge.layoutParams=badge.layoutParams
         }
@@ -1507,8 +1482,11 @@ class PlayerActivity : Activity(), SensorEventListener {
             gear.layoutParams=gear.layoutParams
         }
         if(::fileButtons.isInitialized) {
-            val portrait=resources.configuration.orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT
-            (fileButtons.layoutParams as FrameLayout.LayoutParams).topMargin=top+((if(portrait)42 else 8)*d).toInt()
+            (fileButtons.layoutParams as FrameLayout.LayoutParams).apply {
+                gravity=Gravity.TOP or Gravity.END
+                topMargin=top+(4*d).toInt()
+                marginEnd=right+(4*d).toInt()
+            }
             fileButtons.layoutParams=fileButtons.layoutParams
         }
     }
@@ -1590,70 +1568,34 @@ class PlayerActivity : Activity(), SensorEventListener {
         val portrait = resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_PORTRAIT
         positionPhoneHeader()
-        val btnW = ((if (portrait) 96 else 100) * d).toInt()
-        val colBottom=146
-        val screenHeight=if(sbsOverlay.height>0)sbsOverlay.height/d else resources.displayMetrics.heightPixels/d
-        val captionSpace=if(portrait && glassesDisplay!=null)40 else 0
-        val available=screenHeight-colBottom-phoneTopInset()/d-52-captionSpace
-        val sideHeight=kotlin.math.min(if(portrait)44 else 28,(available/7-3).toInt()).coerceAtLeast(20)
-        val stepW = btnW
-        val txt = if (portrait) 13f else 14f
-        for (b in (0 until leftPanel.childCount).map { leftPanel.getChildAt(it) }
-            .filterIsInstance<TextView>().filter { it.isClickable } + (0 until rightPanel.childCount).map { rightPanel.getChildAt(it) }.filterIsInstance<TextView>().filter { it.isClickable }) {
-            b.textSize = if (portrait) txt else 12f
-            b.layoutParams = (b.layoutParams as LinearLayout.LayoutParams)
-                .apply { width = btnW; height = (sideHeight * d).toInt(); topMargin = (3 * d).toInt() }
-        }
-        for(column in listOf(leftPanel,rightPanel)) {
-            for(i in 0 until column.childCount) {
-                val child=column.getChildAt(i)
-                if(child is TextView && !child.isClickable)child.visibility=if(portrait)View.VISIBLE else View.GONE
+        val colBottom = 154
+        val available = resources.displayMetrics.heightPixels/d - colBottom - phoneTopInset()/d - 52
+        val compact = !portrait || available < 320
+        val btnW = ((if(compact) 122 else 82)*d).toInt()
+        val gap = if(compact) 6 else 16
+        val rows = if(compact) leftPanel.childCount else 9
+        val cell = minOf(if(compact) 36f else 44f,(available-gap-18)/rows).coerceAtLeast(18f)
+        for (v in directAdjustments) v.visibility = if(compact) View.GONE else View.VISIBLE
+        for (v in stepperRows) v.visibility = if(compact) View.VISIBLE else View.GONE
+        for (group in listOf(leftPanel,formats,geometry)) {
+            for(i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                child.layoutParams = LinearLayout.LayoutParams(-1,(cell*d).toInt())
+                if(child is TextView) child.textSize = if(compact) 12f else 14f
             }
         }
-        for (r in stepperRows) {
-            r.layoutParams = (r.layoutParams as LinearLayout.LayoutParams)
-                .apply { width = stepW; height = (sideHeight * d).toInt(); topMargin = (3 * d).toInt() }
-            for(i in 0 until r.childCount)(r.getChildAt(i) as? TextView)?.textSize=
-                if(r.getChildAt(i).isClickable){if(portrait)18f else 16f}else 11f
+        geometry.layoutParams = LinearLayout.LayoutParams(-1,-2).apply { topMargin=(gap*d).toInt() }
+        for (col in listOf(leftPanel,rightPanel)) {
+            col.layoutParams = (col.layoutParams as FrameLayout.LayoutParams).apply {
+                width=btnW
+                height=-2
+                bottomMargin=(colBottom*d).toInt()
+                marginStart=(14*d).toInt()
+                marginEnd=(14*d).toInt()
+            }
         }
-
-        // A shared seven-cell transport row is used in both orientations.
-        // ✕: top-right in portrait (the front camera sits top-center there);
-        // top-center in landscape, where the side columns own the corners
-        (fileButtons.layoutParams as FrameLayout.LayoutParams).let {
-            it.gravity = Gravity.TOP or
-                    (if (portrait) Gravity.END else Gravity.CENTER_HORIZONTAL)
-            it.marginEnd = ((if (portrait) 12 else 0) * d).toInt()
-        }
-        fileButtons.layoutParams = fileButtons.layoutParams
-        positionPhoneHeader()
         positionPhoneTransport()
-
-        // W and H live in the right column when there is height for them (portrait)
-        // and inside the 3D panel otherwise — the landscape column has no room left
-        wRow?.visibility = if (portrait) View.VISIBLE else View.GONE
-        hRow?.visibility = if (portrait) View.VISIBLE else View.GONE
-        sbsOverlay.findViewById<View>(R.id.panelWidthRow)?.visibility =
-            if (portrait && wRow != null) View.GONE else View.VISIBLE
-        sbsOverlay.findViewById<View>(R.id.panelHeightRow)?.visibility =
-            if (portrait && hRow != null) View.GONE else View.VISIBLE
-
-        // Give both columns the same outer height, so their first rows also align.
-        val columnWidth=View.MeasureSpec.makeMeasureSpec(btnW,View.MeasureSpec.EXACTLY)
-        val unlimited=View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED)
-        leftPanel.measure(columnWidth,unlimited);rightPanel.measure(columnWidth,unlimited)
-        val columnHeight=maxOf(leftPanel.measuredHeight,rightPanel.measuredHeight)
-
-        // the deeper portrait bar pushes the columns (and the panels above them) up
-        // All side controls share the same dimensions, including direct W/Z buttons.
-        for (col in listOf(leftPanel, rightPanel)) {
-            (col.layoutParams as FrameLayout.LayoutParams).bottomMargin =
-                (colBottom * d).toInt()
-            (col.layoutParams as FrameLayout.LayoutParams).apply{width=btnW;height=columnHeight}
-            col.layoutParams = col.layoutParams
-        }
-        // columns: caption ~26dp + 5 rows of 48dp above the bar
-        val colTop = colBottom + 42 + 7 * 47 + 8
+        val colTop = colBottom + (cell*rows).toInt() + gap + 24
         val eyePanel = sbsOverlay.findViewById<View>(R.id.eyePanel)
         (eyePanel.layoutParams as FrameLayout.LayoutParams).let {
             it.marginStart = ((if (portrait) 24 else 146) * d).toInt()
@@ -1707,7 +1649,8 @@ class PlayerActivity : Activity(), SensorEventListener {
         zoomPct = (zoomPct + delta).coerceIn(50, 300)
         applyFov()
         // remote steppers show the value inline; the SBS overlay has no readout — flash
-        zValue?.also { it.text = "Z $zoomPct" } ?: sbsOverlay.flash("Zoom $zoomPct%")
+        zValue?.text = "Z $zoomPct"
+        if (directAdjustments.firstOrNull()?.visibility == View.VISIBLE) sbsOverlay.flash("Zoom $zoomPct%")
         showControls()
     }
 
@@ -1751,6 +1694,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         renderer.heightScale = heightPct / 100f
         sbsOverlay.findViewById<TextView>(R.id.txtH)?.text = "H $heightPct"
         hValue?.text = "H $heightPct"
+        if (directAdjustments.firstOrNull()?.visibility == View.VISIBLE) sbsOverlay.flash("Height $heightPct%")
         showControls()
     }
 
@@ -1760,7 +1704,7 @@ class PlayerActivity : Activity(), SensorEventListener {
         renderer.widthScale = widthPct / 100f
         wValue?.text = "W $widthPct"
         sbsOverlay.findViewById<TextView>(R.id.txtW)?.text = "W $widthPct"
-        if (wValue == null && glassesDisplay == null) sbsOverlay.flash("Width $widthPct%")
+        if (directAdjustments.firstOrNull()?.visibility == View.VISIBLE) sbsOverlay.flash("Width $widthPct%")
         showControls()
     }
 
@@ -1823,8 +1767,10 @@ class PlayerActivity : Activity(), SensorEventListener {
         controlsBar.visibility = View.VISIBLE
         updatePhoneTransportVisibility()
         leftPanel.visibility = View.VISIBLE
+        applySettingsAction()
         rightPanel.visibility = View.VISIBLE
         fileButtons.visibility = View.VISIBLE
+        positionPhoneHeader()
         btnScreen?.visibility = View.VISIBLE
         settingsGear?.visibility=View.VISIBLE
         handler.removeCallbacks(hideControls)
@@ -1836,17 +1782,17 @@ class PlayerActivity : Activity(), SensorEventListener {
     private fun updateBatteryBadge() {
         val battery=BatteryMonitor.status
         val batteryOnly=::controlsBar.isInitialized && batteryOnlyRemote()
-        val value=battery.percent?.let{String.format(java.util.Locale.ENGLISH,if(batteryOnly)"%.0f%%"else"Battery %.0f%%",it)}?:if(batteryOnly)"—"else"Battery —"
-        val label=value+if(battery.charging && !batteryOnly)" · Charging"else""
-        batteryBadge?.let{
-            if(it.text.toString()!=label)it.text=label
-            it.setTextColor(if(batteryOnly)android.graphics.Color.WHITE else uiColor(R.color.on_surface))
-            if(batteryOnly) {
-                val size=(22*resources.displayMetrics.density).toInt()
-                val icon=BatteryIconDrawable(battery.percent?.toFloat()).apply{setBounds(0,0,size,size)}
-                it.setCompoundDrawables(icon,null,null,null)
-                it.compoundDrawablePadding=(6*resources.displayMetrics.density).toInt()
-            }else it.setCompoundDrawables(null,null,null,null)
+        val label=(battery.percent?.let{String.format(java.util.Locale.ENGLISH,"%.0f%%",it)}?:"—") +
+            if(battery.charging && !batteryOnly)" ⚡" else ""
+        batteryBadge?.let {
+            if(it.text.toString()==label && it.compoundDrawables[0]!=null)return
+            it.text=label
+            it.setTextColor(android.graphics.Color.WHITE)
+            it.setShadowLayer(4f,0f,1f,android.graphics.Color.BLACK)
+            val size=(22*resources.displayMetrics.density).toInt()
+            val icon=BatteryIconDrawable(battery.percent?.toFloat()).apply{setBounds(0,0,size,size)}
+            it.setCompoundDrawables(icon,null,null,null)
+            it.compoundDrawablePadding=(4*resources.displayMetrics.density).toInt()
         }
     }
     private fun updateProgress() {
@@ -2387,7 +2333,29 @@ class PlayerActivity : Activity(), SensorEventListener {
         saveVideoSettings();rememberPosition()
         MiniPlayer.settingsHold=true
         syncBackgroundPlayback()
-        startActivity(Intent(this,MainActivity::class.java).putExtra("settingsOnly",true).putExtra("openSettings",true))
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this,MainActivity::class.java).putExtra("settingsOnly",true)
+            .putExtra("fromPlayer",true).putExtra("openSettings",true), 926)
+    }
+
+    @Deprecated("Activity result from settings")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==926 && resultCode==RESULT_OK)settingsAction=data?.getStringExtra("playerAction")
+    }
+
+    private fun applySettingsAction() {
+        val action=settingsAction?:return
+        if(!controlsLayoutReady || player==null)return
+        settingsAction=null
+        qualityList.visibility=View.GONE
+        trackScroll.visibility=View.GONE
+        sbsOverlay.findViewById<View>(R.id.eyePanel).visibility=View.GONE
+        when(action) {
+            "tracks"->buildTrackMenu()
+            "stereo"->btn3d.performClick()
+            "picture"->buildPictureMenu()
+        }
     }
 
     private fun minimizeVideo():Boolean {
@@ -2419,9 +2387,15 @@ class PlayerActivity : Activity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         activityResumed=true
-        if(appearanceSignature!=UiTheme.signature(this)){saveVideoSettings();recreate();return}
+        if(appearanceSignature!=UiTheme.signature(this)){
+            intent.putExtra("pendingSettingsAction",settingsAction)
+            saveVideoSettings();recreate();return
+        }
+        if(settingsAction==null)settingsAction=intent.getStringExtra("pendingSettingsAction")
+        intent.removeExtra("pendingSettingsAction")
         if(player!=null)MiniPlayer.playerResumed(this)
         minimizeButton?.visibility=if(MiniPlayer.enabled(this))View.VISIBLE else View.GONE
+        positionPhoneHeader()
         invertVerticalDrag=getSharedPreferences("neoxr",MODE_PRIVATE).getBoolean("invertVerticalDrag",false)
         applyEyeShift()
         updatePhoneTransportVisibility()

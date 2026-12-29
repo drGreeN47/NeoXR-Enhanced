@@ -80,7 +80,7 @@ object MiniPlayer {
         private val keepInside=View.OnLayoutChangeListener{_,_,_,_,_,_,_,_,_->
             (panel.layoutParams as? FrameLayout.LayoutParams)?.let{params->
                 val left=params.leftMargin.coerceIn(0,(root.width-panel.width).coerceAtLeast(0))
-                val top=params.topMargin.coerceIn(0,(root.height-panel.height).coerceAtLeast(0))
+                val top=params.topMargin.coerceIn(0,(root.height-panel.height-((activity as? MainActivity)?.navigationReserve ?: 0)).coerceAtLeast(0))
                 if(left!=params.leftMargin || top!=params.topMargin){params.leftMargin=left;params.topMargin=top;panel.layoutParams=params}
             }
         }
@@ -168,7 +168,7 @@ object MiniPlayer {
                     MotionEvent.ACTION_MOVE->{
                         if(kotlin.math.abs(event.rawX-x)+kotlin.math.abs(event.rawY-y)>dp(8))moved=true
                         params.leftMargin=(left+(event.rawX-x).toInt()).coerceIn(0,(root.width-width).coerceAtLeast(0))
-                        params.topMargin=(top+(event.rawY-y).toInt()).coerceIn(0,(root.height-panel.height).coerceAtLeast(0))
+                        params.topMargin=(top+(event.rawY-y).toInt()).coerceIn(0,(root.height-panel.height-((activity as? MainActivity)?.navigationReserve ?: 0)).coerceAtLeast(0))
                         panel.layoutParams=params;true
                     }
                     MotionEvent.ACTION_UP->{if(!moved){view.performClick();expand(activity)};true}

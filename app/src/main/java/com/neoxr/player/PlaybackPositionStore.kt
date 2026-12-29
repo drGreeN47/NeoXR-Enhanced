@@ -7,7 +7,18 @@ data class PlaybackPosition(val position:Long,val duration:Long=0,val completed:
     val canResume get()=!completed && position>=1000 && (duration<=0 || position<duration)
 }
 class PlaybackPositionStore(private val read:(String)->String?,private val write:(String,String?)->Unit) {
-    private fun key(identity:String)=MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString(""){"%02x".format(it)}
+    // Keep the existing lowercase hex preference keys without formatting 32 strings per history item.
+    private val digest by lazy { MessageDigest.getInstance("SHA-256") }
+    @Synchronized private fun key(identity:String):String {
+        val hex="0123456789abcdef"
+        val bytes=digest.digest(identity.toByteArray())
+        return buildString(bytes.size*2) {
+            for(b in bytes) {
+                val n=b.toInt() and 255
+                append(hex[n ushr 4]);append(hex[n and 15])
+            }
+        }
+    }
     fun get(identity:String):PlaybackPosition?=runCatching {
         val data=JSONObject(read(key(identity))?:return null)
         PlaybackPosition(data.optLong("position"),data.optLong("duration"),data.optBoolean("completed"))

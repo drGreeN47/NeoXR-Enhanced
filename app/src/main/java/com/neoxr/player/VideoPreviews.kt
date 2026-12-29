@@ -27,11 +27,45 @@ object VideoPreviews {
         if (scaled !== original) original.recycle()
         return scaled
     }
+    @Volatile private var generation=0L
+    private fun directory(context:Context)=java.io.File(context.cacheDir,"video-thumbs")
+    fun bytes(context:Context)=directory(context).listFiles()?.sumOf{it.length()}?:0L
+    @Synchronized fun clear(context:Context) {
+        generation++
+        cache.evictAll()
+        directory(context).listFiles()?.forEach{it.delete()}
+    }
+    private fun cacheFile(context:Context,url:String):java.io.File {
+        val key=java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
+        return java.io.File(directory(context),android.util.Base64.encodeToString(key,11)+".jpg")
+    }
+    @Synchronized private fun save(context:Context,file:java.io.File,bitmap:Bitmap,version:Long) {
+        if(version!=generation)return
+        val dir=directory(context)
+        dir.mkdirs()
+        val tmp=java.io.File.createTempFile("frame",".tmp",dir)
+        try {
+            if(tmp.outputStream().use{bitmap.compress(Bitmap.CompressFormat.JPEG,86,it)})tmp.renameTo(file)
+        }finally{tmp.delete()}
+        val files=dir.listFiles()?:return
+        var total=files.sumOf{it.length()}
+        if(total>64L*1024*1024)for(old in files.sortedBy{it.lastModified()}) {
+            val size=old.length()
+            if(old.delete())total-=size
+            if(total<=60L*1024*1024)break
+        }
+    }
     fun load(context: Context, url: String, view: ImageView) {
         view.tag = url
-        cache.get(url)?.let { view.setImageBitmap(it); return }
+        val enabled=context.getSharedPreferences("neoxr",0).getBoolean("cachePreviews",true)
+        val version=generation
+        if(enabled)cache.get(url)?.let { view.setImageBitmap(it); return }
         pool.execute {
-            val frame = runCatching {
+            if(version!=generation)return@execute
+            val file=cacheFile(context,url)
+            val disk=if(enabled && file.isFile && System.currentTimeMillis()-file.lastModified()<7L*86400000)
+                android.graphics.BitmapFactory.decodeFile(file.path) else null
+            val frame = disk ?: runCatching {
                 val retriever = MediaMetadataRetriever()
                 try {
                     if (Smb.isSmb(url)) {
@@ -54,7 +88,10 @@ object VideoPreviews {
                 } finally { retriever.release() }
             }.getOrNull()
             if (frame != null) {
-                cache.put(url, frame)
+                if(enabled && generation==version) {
+                    synchronized(this){if(generation==version)cache.put(url,frame)}
+                    if(disk==null)runCatching{save(context,file,frame,version)}
+                }
                 view.post { if (view.tag == url) view.setImageBitmap(frame) }
             }
         }
